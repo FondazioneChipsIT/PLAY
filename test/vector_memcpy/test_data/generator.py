@@ -42,7 +42,7 @@ def generate_header_file(length, vec, filename="data.h"):
 
         f.write(f"#define LEN {length}\n\n")
 
-        f.write("#if TARGET_IS_SPATZ\n\n")
+        f.write("#if TARGET_IS_SPATZ || TARGET_IS_MAGIA\n\n")
 
         f.write(f"float vec[] = {format_array(vec)};\n\n")
 
