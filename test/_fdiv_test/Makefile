@@ -16,7 +16,6 @@ COMMON_DIR = $(abspath $(CURRENT_DIR)/$(COMMON_DIR_REL))
 APP = fdiv-test
 
 SRC_SRCS := $(wildcard $(SRC_DIR)/*.c)
-SRC_SRCS := $(filter-out $(SRC_DIR)/arch/%,$(SRC_SRCS))
 APP_SRCS_REL := $(SRC_SRCS) $(wildcard $(COMMON_DIR)/*.c)
 APP_SRCS := $(foreach file, $(APP_SRCS_REL), $(abspath $(file)))
 

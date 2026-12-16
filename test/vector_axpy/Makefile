@@ -16,9 +16,8 @@ COMMON_DIR = $(abspath $(CURRENT_DIR)/$(COMMON_DIR_REL))
 APP = vector-axpy-test
 include ../common/arch_select.mk
 
-# Collect only top-level SRC_DIR .c files (exclude arch/ subdir explicitly)
+# Collect only top-level SRC_DIR .c files (the arch implementation is added by add_arch_impl)
 SRC_SRCS := $(wildcard $(SRC_DIR)/*.c)
-SRC_SRCS := $(filter-out $(SRC_DIR)/arch/%,$(SRC_SRCS))
 APP_SRCS_REL := $(SRC_SRCS) $(wildcard $(COMMON_DIR)/*.c)
 APP_SRCS := $(foreach file, $(APP_SRCS_REL), $(abspath $(file)))
 

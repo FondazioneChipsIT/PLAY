@@ -7,6 +7,10 @@
 #include "printf.h"
 #elif TARGET_IS_PULP_OPEN
 #include "pmsis.h"
+#elif TARGET_IS_MAGIA
+#include "tile.h"
+#include "fsync.h"
+#include "eventunit.h"
 #endif  /* TARGET_IS_ */
 
 void *my_alloc(const int bytes)
@@ -19,6 +23,8 @@ void *my_alloc(const int bytes)
 #else   /* CLUSTER */
     return pi_fc_l1_malloc(bytes);
 #endif  /* CLUTER */
+#elif TARGET_IS_MAGIA
+    return l1_alloc(bytes);
 #endif  /* TARGET_IS_ */
 }
 
@@ -30,6 +36,9 @@ void barrier()
 #if NUM_CORES > 1
     pi_cl_team_barrier();
 #endif  /* NUM_CORES */
+#elif TARGET_IS_MAGIA
+    fsync_sync_global();
+    eu_fsync_wait(WFE);
 #endif  /* TARGET_IS_ */
 }
 
@@ -39,6 +48,8 @@ bool is_master_core()
     return snrt_cluster_core_idx() == 0;
 #elif TARGET_IS_PULP_OPEN
     return pi_core_id() == 0;
+#elif TARGET_IS_MAGIA
+    return get_hartid() == 0;
 #endif  /* TARGET_IS_ */
 }
 
@@ -46,7 +57,7 @@ bool scalar_compare(const float val_a, const float val_b)
 {
     float abs_diff;
 
-    abs_diff = fabs(val_a - val_b);
+    abs_diff = fabsf(val_a - val_b);
     if (abs_diff > TOLL)
         return false;
 
@@ -58,7 +69,7 @@ bool vector_compare(const float *vec_a, const float *vec_b, const int len)
     float abs_diff;
 
     for (int i = 0; i < len; i++) {
-        abs_diff = fabs(vec_a[i] - vec_b[i]);
+        abs_diff = fabsf(vec_a[i] - vec_b[i]);
         if (abs_diff > TOLL)
             return false;
     }
@@ -71,9 +82,11 @@ bool vector_compare_abs(const float *vec_a, const float *vec_b, const int len)
     float abs_diff;
 
     for (int i = 0; i < len; i++) {
-        abs_diff = fabs(fabs(vec_a[i]) - fabs(vec_b[i]));
+        abs_diff = fabsf(fabsf(vec_a[i]) - fabsf(vec_b[i]));
         if (abs_diff > TOLL) {
+#ifdef  PRINT_DATA
             printf("abs_diff = %f\n", abs_diff);
+#endif  /* PRINT_DATA */
             return false;
         }
     }
@@ -87,7 +100,7 @@ bool matrix_compare(const float *mat_a, const float *mat_b, const int rows, cons
 
     for (int r = 0; r < rows; r++) {
         for (int c = 0; c < cols; c++) {
-            abs_diff = fabs(mat_a[r * cols + c] - mat_b[r * cols + c]);
+            abs_diff = fabsf(mat_a[r * cols + c] - mat_b[r * cols + c]);
             if (abs_diff > TOLL)
                 return false;
         }
@@ -102,9 +115,11 @@ bool matrix_compare_abs(const float *mat_a, const float *mat_b, const int rows, 
 
     for (int r = 0; r < rows; r++) {
         for (int c = 0; c < cols; c++) {
-            abs_diff = fabs(fabs(mat_a[r * cols + c]) - fabs(mat_b[r * cols + c]));
+            abs_diff = fabsf(fabsf(mat_a[r * cols + c]) - fabsf(mat_b[r * cols + c]));
             if (abs_diff > TOLL) {
+#ifdef  PRINT_DATA
                 printf("abs_diff = %f\n", abs_diff);
+#endif  /* PRINT_DATA */
                 return false;
             }
         }

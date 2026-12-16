@@ -125,6 +125,39 @@ void print_stats(unsigned long _cycles, unsigned long _active, unsigned long _in
         }                                                           \
     }
 
+#elif TARGET_IS_MAGIA
+
+#define HOTTING     (0)
+#define REPEAT      (2)
+
+#include "tile.h"
+
+void print_stats(unsigned long _cycles);
+
+#define PERF_INIT()     perf_init()
+
+#define INIT_STATS()                    \
+    unsigned long _start_cycles = 0;    \
+    unsigned long _end_cycles   = 0;    \
+    unsigned long _cycles   = 0;        \
+
+#define START_LOOP_STATS()                              \
+    for (int _k = 0; _k < (HOTTING + REPEAT); _k++) {   \
+        PERF_INIT();                                    \
+
+#define START_STATS()                       \
+        _start_cycles = perf_get_cycles();  \
+
+#define STOP_STATS()                        \
+        _end_cycles = perf_get_cycles();    \
+
+#define END_LOOP_STATS()                            \
+        if (_k == HOTTING + REPEAT - 1) {           \
+            _cycles = _end_cycles - _start_cycles;  \
+            print_stats(_cycles);                   \
+        }                                           \
+    }                                               \
+
 #endif  /* TARGET_IS_ */
 
 #else   /* STATS */

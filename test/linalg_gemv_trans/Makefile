@@ -16,9 +16,8 @@ COMMON_DIR = $(abspath $(CURRENT_DIR)/$(COMMON_DIR_REL))
 APP = linalg-gemv-trans-test
 include ../common/arch_select.mk
 
-# Collect only top-level SRC_DIR .c files (exclude arch/ subdir explicitly)
+# Collect only top-level SRC_DIR .c files (the arch implementation is added by add_arch_impl)
 SRC_SRCS := $(foreach dir, $(SRC_DIR), $(wildcard $(dir)/*.c))
-SRC_SRCS := $(filter-out %/arch/%,$(SRC_SRCS))
 APP_SRCS := $(SRC_SRCS) $(wildcard $(COMMON_DIR)/*.c)
 
 # Append the appropriate arch implementation

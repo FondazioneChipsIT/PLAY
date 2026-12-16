@@ -152,4 +152,10 @@ unsigned long get_cycle();
 
 #endif  /* TARGET_IS_SPATZ */
 
+#if TARGET_IS_MAGIA
+
+#define TILE_BSS __attribute__((section(".tile_bss")))
+
+#endif  /* TARGET_IS_MAGIA */
+
 #endif  /* UTILS_H_ */

@@ -1,7 +1,7 @@
 
 # PLAY — Pulp Linear Algebra librarY
 
-A collection of linear algebra kernels optimized for PULP-based architectures. The project aims to be portable, testable, and easy to extend across architectures. Currently PLAY supports two PULP architectures: Pulp Open and Spatz.
+A collection of linear algebra kernels optimized for PULP-based architectures. The project aims to be portable, testable, and easy to extend across architectures. Currently PLAY supports three PULP architectures: Pulp Open, Spatz and MAGIA.
 
 ## Table of Contents
 
@@ -18,6 +18,8 @@ A collection of linear algebra kernels optimized for PULP-based architectures. T
             - [On GVSoC](#spatz-on-gvsoc)
             - [On Verilator](#spatz-on-verilator)
             - [On QuestaSim](#spatz-on-questasim)
+        - [MAGIA](#magia)
+            - [On GVSoC](#magia-on-gvsoc)
     - [Build Time Architecture Selection](#build-time-architecture-selection)
     - [Run Test](#run-test)
     - [Generating Test Data](#generating-test-data)
@@ -31,7 +33,7 @@ A collection of linear algebra kernels optimized for PULP-based architectures. T
 
 ### Directory Layout
 - `include/` — Contains the single public header, `play.h`, which exposes the library APIs.
-- `source/` — Contains the implementation of the linear algebra kernels. Each subdirectory corresponds to a specific kernel implementation and each kernel subdirectory has a top-level `<kernel>.c` and an `arch/` folder with per-arch sources.
+- `source/` — Contains the implementation of the linear algebra kernels. Each subdirectory corresponds to a specific kernel implementation and each kernel subdirectory has a top-level `<kernel>.c` and one folder per architecture (`pulp_open/`, `spatz/`, `magia/`) with its sources.
 - `test/` — Contains test cases for each kernel for each supported architecture. Each kernel under `test/<kernel>/` includes test code, per-target wrappers, test data and test data generation scripts.
 
 ### Multi Architecture Strategy
@@ -39,9 +41,9 @@ This project uses a consistent pattern to support multiple architectures hiding 
 
 For each kernel:
 - There is a _public dispatcher_, placed in `source/<kernel>/<kernel.c>`, and forwards to a _single unified symble_ named `<kernel>_impl()` (for example `matrix_mul_impl()`).
-- Each architecture implements its own version of the kernel in `source/<kernel>/arch/<kernel>_<arch>.c` (for example `matrix_mul_pulp_open.c`, `matrix_mul_spatz.c`).
+- Each architecture implements its own version of the kernel in `source/<kernel>/<arch>/<kernel>_<arch>.c` (for example `pulp_open/matrix_mul_pulp_open.c`, `spatz/matrix_mul_spatz.c`). On MAGIA the kernel runs on the compute unit of the tile as an SDK task: `source/<kernel>/magia/<kernel>_magia.c` runs on the control core and offloads the task, found in `source/<kernel>/magia/task/<kernel>_magia_cluster_task.c` and `source/<kernel>/magia/task/<kernel>_magia_spatz_task.c`, whose parameters are declared in `source/<kernel>/magia/include/<kernel>_params.h`.
 - To avoid duplicating small per-kernel header files, this repository uses a centralized internal header `include/internal/arch_interface.h`, which collects the prototypes for all unified per-kernel implementation symbols (for example `vector_mul_impl`, `vector_sub_impl`, ...).
-    -  Dispatcher files (`source/<kernel>/<kernel>.c`) and arch implementations (`source/<kernel>/arch/<kernel>_<arch>.c`) include this centralized header.
+    -  Dispatcher files (`source/<kernel>/<kernel>.c`) and arch implementations (`source/<kernel>/<arch>/<kernel>_<arch>.c`) include this centralized header.
 
 This means the public API and the test-level code do not need to know architecture internals; the build picks the correct arch implementation which provides the unified symbol. The user just call the API he is interested in, exposed and documented in the single header file  `play.h`.
 
@@ -108,15 +110,34 @@ export VSIM_PATH="/home/sam/repos/spatz/hw/system/spatz_cluster/bin/spatz_cluste
 ```
 **Note:** use the actual installation paths on your local machine.
 
+#### MAGIA
+To run a test targeting the MAGIA architecture, it is necessary to install the [MAGIA SDK](https://github.com/pulp-platform/magia-sdk?tab=readme-ov-file#magia-sdk) with its `kernels` and `mgc` submodules, and the SDK clang toolchain (`make llvm` from the SDK repository). Once installed, source the SDK environment script and set the following environment variable:
+
+```sh
+source /home/sam/repos/magia-sdk/scripts/setup_env.sh
+export LLVM_INSTALL_DIR="/opt/riscv/corev-llvm-23.0.0"
+```
+**Note:** use the actual installation paths on your local machine.
+
+The control core and the cluster are compiled with the SDK compiler selected by the `COMPILER` make variable: `LLVM` (default) uses the SDK clang toolchain, `GCC_MULTILIB` requires a CORE-V GCC in the `PATH`. The Spatz tasks are always compiled with the SDK clang toolchain.
+
+##### MAGIA on GVSoC
+To run a test targeting the MAGIA architecture on GVSoC, it is necessary to build the GVSoC shipped with the SDK for the mesh size used by the tests (`TILES`, default `TILES=4`):
+
+```sh
+make gvsoc_init
+make gvsoc tiles=4
+```
+
 ### Build Time Architecture Selection
-For testing the architecture is selected via the `TARGET` make variable at compile time (e.g. `make TARGET=PULP_OPEN` or `make TARGET=SPATZ`). The top level test Makefile conditionally includes the arch specific Makefile; these target-specific Makefiles build sources and set compile-time flags (for example `APP_CFLAGS += -DTARGET_IS_PULP_OPEN`). Test sources are collected with a wildcard like `$(wildcard $(SRC_DIR)/<kernel>/*.c)` but are filtered to exclude any arch/ subdirectory so architecture implementations are not pulled in automatically. The `add_arch_impl` macro (defined in `test/common/arch_select.mk`) appends the architecture-specific implementation file `source/<kernel>/arch/<kernel>_$(ARCH_SUFFIX).c` to the list of source files to be compiled.
+For testing the architecture is selected via the `TARGET` make variable at compile time (e.g. `make TARGET=PULP_OPEN`, `make TARGET=SPATZ` or `make TARGET=MAGIA`). The top level test Makefile conditionally includes the arch specific Makefile; these target-specific Makefiles build sources and set compile-time flags (for example `APP_CFLAGS += -DTARGET_IS_PULP_OPEN`). Test sources are collected with a wildcard like `$(wildcard $(SRC_DIR)/<kernel>/*.c)`, which does not descend into the architecture subdirectories, so architecture implementations are not pulled in automatically. The `add_arch_impl` macro (defined in `test/common/arch_select.mk`) appends the architecture-specific implementation file `source/<kernel>/$(ARCH_SUFFIX)/<kernel>_$(ARCH_SUFFIX).c` to the list of source files to be compiled and records the kernel in `ARCH_KERNELS`, from which the MAGIA Makefile derives the task sources.
 
 ### Run test
 
 For testing, several make flags are available:
 
 - Common flags to all targets
-    - `TARGET=<target>` - Specify the target architecture. Supported targets are `PULP_OPEN` and `SPATZ`
+    - `TARGET=<target>` - Specify the target architecture. Supported targets are `PULP_OPEN`, `SPATZ` and `MAGIA`
     - `STATS=1` — Collect and print performance counters
     - `ENABLE_LOGGING=1` — Enable logging
     - `PRINT_DATA=1` — Print inputs, computed and reference values
@@ -130,6 +151,14 @@ For testing, several make flags are available:
     - `PLATFORM=<platform`> - Emulator platform. Supported platforms are `GVSOC`, `VLT` and `VSIM` (default `VLT`)
     - `GVSOC_TARGET=<target>` - GVSoC target used when `PLATFORM=GVSOC` (default `GVSOC_TARGET=spatz_v3`)
 
+- Flags for `MAGIA`
+    - `USE_CLUSTER=1` — Run on the PULP cluster of each tile
+    - `NUM_CORES=<n>` — Number of cluster cores when `USE_CLUSTER=1` (default `NUM_CORES=1`, max value `NUM_CORES=8`)
+    - `USE_SPATZ=1` — Run on the Spatz core of each tile. Exactly one of `USE_CLUSTER=1` and `USE_SPATZ=1` must be given
+    - `TILES=<n>` - Side of the tile mesh, the same used to build GVSoC (default `TILES=4`)
+    - `COMPILER=<compiler>` - SDK compiler. Supported compilers are `LLVM` and `GCC_MULTILIB` (default `LLVM`)
+    - `PLATFORM=<platform>` - Emulator platform. Supported platform is `GVSOC` (default `GVSOC`)
+
 To build and run a test, run:
 
 ```sh
@@ -139,7 +168,10 @@ make -C test/<kernel> clean all run TARGET=<target> PLATFORM=<platform> <FLAGS>
 For example:
 ```sh
 make -C test/matrix_mul clean all run TARGET=PULP_OPEN PLATFORM=GVSOC USE_CLUSTER=1 NUM_CORES=1 ENABLE_LOGGING=1 STATS=1
+make -C test/vector_add clean all run TARGET=MAGIA USE_SPATZ=1 TILES=2 COMPILER=GCC_MULTILIB ENABLE_LOGGING=1 STATS=1
 ```
+
+**Note:** on MAGIA the test data are sharded across the tiles: the test `main.c`, running on the control core of every tile, allocates the shard of the tile in its L1, copies it in from L2 with the iDMA, calls the kernel, copies the result back to L2 and synchronizes with the other tiles, then tile 0 checks the result. The MAGIA implementation of the kernel (`source/<kernel>/magia/<kernel>_magia.c`) only offloads it to the compute unit of the tile as an SDK task, so that the measured cycles are those of the task on the shard. The tasks of the kernels used by a test are linked in one task binary, `magia_task`, whose generated header `magia_task_bin.h` provides their entry points: the test `main.c` includes it once, defining the binary, and the kernel implementations include it with `SPATZ_BINARY_NO_DEFINE`. The control core binary is shared by all the tiles, so the test variables holding tile-specific values are declared with `TILE_BSS` (`test/common/utils.h`). The SDK `printf` does not support floating point conversions, so `PRINT_DATA=1` is not available on MAGIA. Currently only `vector_add` supports the `MAGIA` target.
 
 ### Generating Test Data
 Each test case includes a Python script (`generator.py`) to generate input data and expected results. The script typically takes parameters such as vector or matrix dimensions. Data is saved to `test/<kernel/test_data/data.h`.
@@ -166,7 +198,7 @@ To use **PLAY**  as a library in your project, follow these steps:
 2.  **Include Path**: Add the library's `include` directory to your compiler's include path (e.g., `-Ipath/to/PLAY/include`).
 3.  **Compilation & Linking**: Compile and link the library by adding:
     * The top-level implementation files: `source/*/*.c`
-    * The architecture-specific implementation file(s) for your target: `source/<kernel>/arch/<kernel>_$(ARCH_SUFFIX).c` (e.g., `source/<kernel>/arch/<kernel>_pulp_open.c`).
+    * The architecture-specific implementation file(s) for your target: `source/<kernel>/$(ARCH_SUFFIX)/<kernel>_$(ARCH_SUFFIX).c` (e.g., `source/<kernel>/pulp_open/<kernel>_pulp_open.c`).
 
 The single `play.h` header simplifies adoption: it exposes the public API while the build system selects and compiles the correct backend implementation for the chosen architecture.
 
@@ -174,14 +206,14 @@ The single `play.h` header simplifies adoption: it exposes the public API while 
 
 1. Kernel implementation (add architecture support to kernels)
    - Pick an architecture suffix, e.g. `myarch`.
-   - Add `source/<kernel>/arch/<kernel>_myarch.c` and implement `<kernel>_impl(...)`.
+   - Add `source/<kernel>/myarch/<kernel>_myarch.c` and implement `<kernel>_impl(...)`.
    - **Note:** the implementation must match the function signature declared in `include/internal/arch_interface.h` exactly.
 
 2. Register the architecture in the build mapping
    - Update `test/common/arch_select.mk` to map your `TARGET` to `ARCH_SUFFIX` so `add_arch_impl` will pick the correct file for each kernel.
 
 3. Add test cases
-   - Implement the test case under `test/<kernel>/<new-arch>` (wraps for PULP and/or SPATZ as needed).
+   - Implement the test case under `test/<kernel>/<new-arch>` (wraps for PULP, SPATZ and/or MAGIA as needed).
 
 4. Test data generation
    - If your new architecture requires different test data or conditional data, adapt the Python test-data generator(s) (e.g. `test/*/test_data/generator.py`) so generated headers (`data.h`) or test inputs include the appropriate `#if TARGET_IS_<ARCH>` branches.

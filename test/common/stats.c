@@ -66,6 +66,25 @@ void print_stats(unsigned long _cycles, unsigned long _active, unsigned long _in
     printf("[%d] IPC:\t\t\t%f\n", id, (float) _instr/_cycles);
 }
 
+#elif TARGET_IS_MAGIA
+
+void print_stats(unsigned long _cycles)
+{
+    int id;
+
+    id = get_hartid();
+    if (id == 0)
+        printf("INFO | Printing statistics:\n");
+
+    barrier();
+
+    for (int i = 0; i < NUM_HARTS; i++) {
+        if (id == i)
+            printf("[%d] cycles:\t%lu\n", id, _cycles);
+        barrier();
+    }
+}
+
 #endif  /* TARGET_IS_ */
 
 #endif  /* STATS */

@@ -15,7 +15,6 @@ APP = vlsu-test
 # no test/common). Collect any top-level .c (currently none) for symmetry with
 # the other tests.
 SRC_SRCS := $(wildcard $(SRC_DIR)/*.c)
-SRC_SRCS := $(filter-out $(SRC_DIR)/arch/%,$(SRC_SRCS))
 APP_SRCS_REL := $(SRC_SRCS)
 APP_SRCS := $(foreach file, $(APP_SRCS_REL), $(abspath $(file)))
 
