@@ -57,7 +57,7 @@ def generate_header_file(M, N, mat, expected, rowA, rowB, filename="data.h"):
         f.write(f"#define DIM_M {M}\n")
         f.write(f"#define DIM_N {N}\n\n")
 
-        f.write("#if TARGET_IS_SPATZ\n\n")
+        f.write("#if TARGET_IS_SPATZ || TARGET_IS_MAGIA\n\n")
 
         f.write(f"int rowA = {rowA};\n")
         f.write(f"int rowB = {rowB};\n")

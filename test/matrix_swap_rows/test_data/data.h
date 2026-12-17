@@ -4,7 +4,7 @@
 #define DIM_M 16
 #define DIM_N 256
 
-#if TARGET_IS_SPATZ
+#if TARGET_IS_SPATZ || TARGET_IS_MAGIA
 
 int rowA = 8;
 int rowB = 15;
