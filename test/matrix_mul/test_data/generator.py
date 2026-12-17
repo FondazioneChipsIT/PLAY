@@ -48,7 +48,7 @@ def generate_header_file(M, N, P, mat_a, mat_b, expected, filename="data.h"):
         f.write(f"#define DIM_N {N}\n")
         f.write(f"#define DIM_P {P}\n\n")
 
-        f.write("#if TARGET_IS_SPATZ\n\n")
+        f.write("#if TARGET_IS_SPATZ || TARGET_IS_MAGIA\n\n")
 
         f.write(f"float mat_a[] = {format_matrix(mat_a)};\n")
         f.write(f"float mat_b[] = {format_matrix(mat_b)};\n")
