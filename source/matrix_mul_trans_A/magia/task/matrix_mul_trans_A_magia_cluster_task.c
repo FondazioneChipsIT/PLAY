@@ -80,7 +80,7 @@ static void matrix_mul_trans_A_magia_cluster(void *arg)
                 a = src_a[(dim_M - 1) * dim_N + n];
                 b = src_b[(dim_M - 1) * dim_P + p];
 
-                dst[n * dim_P + p] = a * b;
+                dst[n * dim_P + p] += a * b;
                 n++;
             } while (n < dim_N);
             p++;
