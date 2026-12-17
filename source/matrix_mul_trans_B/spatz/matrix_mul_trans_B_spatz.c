@@ -45,7 +45,6 @@ static int matrix_mul_trans_B_spatz_serial(const float *src_a, const float *src_
 
                 asm volatile ("vlse32.v v16, (%0), %1" :: "r"(col_b1), "r"(stride));
                 asm volatile ("vlse32.v v24, (%0), %1" :: "r"(col_b1_next), "r"(stride));
-                snrt_cluster_hw_barrier();
 
                 asm volatile ("vfmacc.vf v0, %0, v16" :: "f"(*row_a1));
                 asm volatile ("vfmacc.vf v8, %0, v16" :: "f"(*row_a2));
@@ -97,6 +96,8 @@ static int matrix_mul_trans_B_spatz_serial(const float *src_a, const float *src_
             asm volatile ("vse32.v v0, (%0)" :: "r"(row_dst1));
         }
     }
+
+    return 0;
 }
 
 int matrix_mul_trans_B_impl(const float *src_a, const float *src_b, float *dst, const int dim_M, const int dim_N, const int dim_P)
