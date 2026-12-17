@@ -48,6 +48,8 @@ ifeq ($(TARGET), PULP_OPEN)
 include pulp-open/Makefile
 else ifeq ($(TARGET), SPATZ)
 include spatz/Makefile
+else ifeq ($(TARGET), MAGIA)
+include magia/Makefile
 else
 $(error Invalid TARGET: $(TARGET))
 endif
