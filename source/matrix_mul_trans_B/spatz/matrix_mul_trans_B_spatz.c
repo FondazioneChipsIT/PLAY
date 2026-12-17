@@ -45,6 +45,7 @@ static int matrix_mul_trans_B_spatz_serial(const float *src_a, const float *src_
 
                 asm volatile ("vlse32.v v16, (%0), %1" :: "r"(col_b1), "r"(stride));
                 asm volatile ("vlse32.v v24, (%0), %1" :: "r"(col_b1_next), "r"(stride));
+                /* snrt_cluster_hw_barrier(); add barrier for RTL bug */
 
                 asm volatile ("vfmacc.vf v0, %0, v16" :: "f"(*row_a1));
                 asm volatile ("vfmacc.vf v8, %0, v16" :: "f"(*row_a2));
