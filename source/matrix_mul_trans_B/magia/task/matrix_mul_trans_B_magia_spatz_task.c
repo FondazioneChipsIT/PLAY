@@ -59,7 +59,7 @@ int matrix_mul_trans_B_magia_spatz_task()
                 col_b1_next = src_b + (p * dim_N + (n + 1));
 
                 asm volatile ("vlse32.v v16, (%0), %1" :: "r"(col_b1), "r"(stride));
-                asm volatile ("vlse32.v v24, (%0), %1" :: "r"(col_b1_next), "r"(stride));
+                asm volatile ("vlse32.v v24, (%0), %1" SPATZ_VLD_FENCE :: "r"(col_b1_next), "r"(stride));   /* FENCE as workaround for RTL bug on VLSU */
 
                 asm volatile ("vfmacc.vf v0, %0, v16" :: "f"(*row_a1));
                 asm volatile ("vfmacc.vf v8, %0, v16" :: "f"(*row_a2));

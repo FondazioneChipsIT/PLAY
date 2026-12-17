@@ -68,13 +68,13 @@ static int linalg_cholesky_decomp_spatz_serial(const float *src, float *dst, con
                 row_n = dst + (n * dim + k);
 
                 asm volatile ("vlse32.v v16, (%0), %1" :: "r"(row_n), "r"(stride));
-                /* snrt_cluster_hw_barrier(); add barrier for RTL bug */
+                snrt_cluster_hw_barrier();  /* FENCE as workaround for RTL bug on VLSU */
 
                 asm volatile ("vfmacc.vf v0, %0, v16" :: "f"(*row_m));
             }
 
             asm volatile ("vlse32.v v8, (%0), %1" :: "r"(ptr_src), "r"(stride));
-            /* snrt_cluster_hw_barrier(); add barrier for RTL bug */
+            snrt_cluster_hw_barrier();  /* FENCE as workaround for RTL bug on VLSU */
 
             asm volatile ("vfsub.vv v8, v8, v0");
             asm volatile ("vfmul.vf v0, v8, %0" :: "f"(Lmm_inv));
