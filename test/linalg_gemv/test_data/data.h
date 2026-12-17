@@ -4,7 +4,7 @@
 #define DIM_M 64
 #define DIM_N 32
 
-#if TARGET_IS_SPATZ
+#if TARGET_IS_SPATZ || TARGET_IS_MAGIA
 
 float a = 0.660973;
 float b = 0.130012;
