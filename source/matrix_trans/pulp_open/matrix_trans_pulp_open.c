@@ -47,7 +47,7 @@ static int matrix_trans_pulp_open_cluster(const float *src, float *dst, const in
         n = col_start;
         do {
             dst[n * dim_M + (dim_M - 1)] = src[(dim_M - 1) * dim_N + n];
-            m++;
+            n++;
         } while (n < col_end);
     }
 
