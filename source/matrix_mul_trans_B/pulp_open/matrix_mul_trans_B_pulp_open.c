@@ -59,7 +59,7 @@ static int matrix_mul_trans_B_pulp_open_cluster(const float *src_a, const float 
     if (rem_ops) {
         p = row_start;
         do {
-            p = 0;
+            m = 0;
             do {
                 float a;
                 float b;
