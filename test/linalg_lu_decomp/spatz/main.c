@@ -37,8 +37,9 @@ static void check_result()
         return;
 
     test_result = matrix_compare(src, expected_mat, DIM_M, DIM_N);
-    if (test_result)
-        test_result = vector_compare((float *) perm, (float *) expected_perm, DIM_M);
+    for (int m = 0; m < DIM_M; m++)
+        if (perm[m] != expected_perm[m])
+            test_result = false;
 
 #ifdef  PRINT_DATA
     matrix_print(src, DIM_M, DIM_N, "result");

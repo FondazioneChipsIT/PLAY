@@ -31,6 +31,7 @@ def lu_decomp(mat):
     dim_min = min(rows, cols)
 
     perm, L, U = lu(mat, permute_l=False, p_indices=True)
+    perm = np.argsort(perm)     # row k of the result comes from row perm[k] of the input
 
     dst = np.copy(mat)
 
@@ -69,7 +70,7 @@ def generate_header_file(M, N, mat, perm, expected, filename="data.h"):
         f.write(f"#define DIM_M {M}\n")
         f.write(f"#define DIM_N {N}\n\n")
 
-        f.write("#if TARGET_IS_SPATZ\n\n")
+        f.write("#if TARGET_IS_SPATZ || TARGET_IS_MAGIA\n\n")
 
         f.write(f"float mat[] = {format_matrix(mat)};\n")
         f.write(f"int expected_perm[] = {format_array(perm)};\n")
