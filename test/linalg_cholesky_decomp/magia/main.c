@@ -16,8 +16,10 @@
 #define STR(x)  STR_(x)
 #ifdef  CLUSTER
 static const char compute_unit[] = "PULP Clusters with " STR(NUM_CORES) " cores";
+#define SHARD_NOTE " (the work is still split across the " STR(NUM_CORES) " cores of each tile cluster)"
 #else   /* CLUSTER */
 static const char compute_unit[] = "Spatz";
+#define SHARD_NOTE ""
 #endif  /* CLUSTER */
 #endif  /* ENABLE_LOGGING */
 
@@ -114,11 +116,7 @@ static int test_linalg_cholesky_decomp()
 #ifdef  ENABLE_LOGGING
     if (is_master_core()) printf("INFO | Running 'linalg_cholesky_decomp' test on MAGIA %dx%d mesh, %s\n", MESH_X_TILES, MESH_Y_TILES, compute_unit);
 #if NUM_HARTS > 1
-#ifdef  CLUSTER
-    if (is_master_core()) printf("WARNING | Multi-tile sharding of linalg_cholesky_decomp not implemented yet: every tile runs the whole decomposition on its own copy of the matrix (the work is still split across the %d cores of each tile cluster)\n", NUM_CORES);
-#else   /* CLUSTER */
-    if (is_master_core()) printf("WARNING | Multi-tile sharding of linalg_cholesky_decomp not implemented yet: every tile runs the whole decomposition on its own copy of the matrix\n");
-#endif  /* CLUSTER */
+    if (is_master_core()) printf("WARNING | Multi-tile sharding of linalg_cholesky_decomp not implemented yet: every tile runs the whole decomposition on its own copy of the matrix" SHARD_NOTE "\n");
 #endif  /* NUM_HARTS */
 #endif  /* ENABLE_LOGGING */
 
