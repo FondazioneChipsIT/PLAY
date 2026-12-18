@@ -20,7 +20,34 @@ def parse_args():
         help="Specifies the execution platform. Allowed values: 'gvsoc' or 'rtl'. Default is 'gvsoc'."
     )
 
+    parser.add_argument(
+        "--format",
+        type=str,
+        choices=["FP32", "FP16", "BF16"],
+        default="FP32",
+        help="Data format of the kernels (PLAY_FORMAT). Default is 'FP32'."
+    )
+    parser.add_argument(
+        "--vectorize",
+        action="store_true",
+        help="Enable the auto-vectorization of the 16-bit kernels (VECTORIZE=1 of the test Makefiles)."
+    )
+    parser.add_argument(
+        "--packed",
+        action="store_true",
+        help="Build the hand-written packed-SIMD kernels (PACKED=1 of the test Makefiles, FP16 and BF16 only)."
+    )
+    parser.add_argument(
+        "--exclude",
+        nargs="+",
+        default=[],
+        metavar="TEST",
+        help="Test directories to skip (e.g. --exclude linalg_svd linalg_svd_jacobi linalg_svd_lsv)."
+    )
+
     args = parser.parse_args()
+    if args.packed and args.format == "FP32":
+        parser.error("--packed requires --format FP16 or BF16")
     return args
 
 def set_paths(args):
@@ -103,7 +130,11 @@ def check_run_status(returncode, output, stats_saved):
 def run_test_case(args, paths, test_dir_name, num_cores):
     current_test_dir = os.path.join(paths.test_root, test_dir_name)
 
-    make_command = f"make clean all run STATS=1 USE_CLUSTER=1 NUM_CORES={num_cores} TARGET=PULP_OPEN platform={args.platform}"
+    make_command = f"make clean all run STATS=1 USE_CLUSTER=1 NUM_CORES={num_cores} TARGET=PULP_OPEN platform={args.platform} FORMAT={args.format}"
+    if args.vectorize:
+        make_command += " VECTORIZE=1"
+    if args.packed:
+        make_command += " PACKED=1"
 
     print(f"\n--- Running {test_dir_name} with {num_cores} cores ---")
     print(f"Command: cd {current_test_dir} && {make_command}")
@@ -278,6 +309,10 @@ def main():
     args = parse_args()
     paths = set_paths(args)
     test_dirs = set_test_dirs(paths)
+    unknown = [t for t in args.exclude if t not in test_dirs]
+    if unknown:
+        raise SystemExit(f"--exclude: unknown test(s): {' '.join(unknown)}")
+    test_dirs = [t for t in test_dirs if t not in args.exclude]
 
     outcomes = []
 

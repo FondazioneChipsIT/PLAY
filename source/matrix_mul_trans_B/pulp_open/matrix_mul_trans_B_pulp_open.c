@@ -5,7 +5,63 @@
 
 #ifdef  CLUSTER
 
-static int matrix_mul_trans_B_pulp_open_cluster(const float *src_a, const float *src_b, float *dst, const int dim_M, const int dim_N, const int dim_P)
+#ifdef PLAY_PACKED
+
+static int matrix_mul_trans_B_pulp_open_cluster(const play_fmt_t * restrict src_a, const play_fmt_t * restrict src_b, play_fmt_t * restrict dst, const int dim_M, const int dim_N, const int dim_P)
+{
+    const play_fmt_v2_t *a2;
+    const play_fmt_v2_t *b2;
+    play_fmt_v2_t sum2_1;
+    play_fmt_v2_t sum2_2;
+    play_fmt_t sum;
+    int row_start;
+    int row_end;
+    int pairs;
+    int block;
+    int left;
+    int id;
+    int m, p, j;
+
+    id = pi_core_id();
+    block = dim_P / NUM_CORES;
+    left = dim_P % NUM_CORES;
+    row_start = id * block + (id < left ? id : left);
+    row_end = row_start + block + (id < left ? 1 : 0);
+    pairs = dim_N / 2;
+
+    for (p = row_start; p < row_end; p++) {
+        for (m = 0; m < dim_M; m++) {
+            a2 = (const play_fmt_v2_t *) &src_a[m * dim_N];
+            b2 = (const play_fmt_v2_t *) &src_b[p * dim_N];
+            sum2_1[0] = 0;
+            sum2_1[1] = 0;
+            sum2_2[0] = 0;
+            sum2_2[1] = 0;
+            for (j = 0; (j + 1) < pairs; j += 2) {
+                sum2_1 += a2[j] * b2[j];
+                sum2_2 += a2[j + 1] * b2[j + 1];
+            }
+            if (j < pairs)
+                sum2_1 += a2[j] * b2[j];
+
+            sum2_1 += sum2_2;
+            sum = sum2_1[0] + sum2_1[1];
+            if (dim_N % 2)
+                sum += src_a[m * dim_N + (dim_N - 1)] * src_b[p * dim_N + (dim_N - 1)];
+            dst[m * dim_P + p] = sum;
+        }
+    }
+
+#if NUM_CORES > 1
+    pi_cl_team_barrier();
+#endif
+
+    return 0;
+}
+
+#else   /* PLAY_PACKED */
+
+static int matrix_mul_trans_B_pulp_open_cluster(const play_fmt_t * restrict src_a, const play_fmt_t * restrict src_b, play_fmt_t * restrict dst, const int dim_M, const int dim_N, const int dim_P)
 {
     int row_start;
     int row_end;
@@ -33,12 +89,12 @@ static int matrix_mul_trans_B_pulp_open_cluster(const float *src_a, const float 
     rows_pair = row_start + ((row_end - row_start) & ~1);
 
     for (p = row_start; p < rows_pair; p += 2) {    /* columns p, p+1 of dst */
-        const float *b0 = src_b + p * dim_N;        /* row p of B */
-        const float *b1 = b0 + dim_N;               /* row p+1 of B */
+        const play_fmt_t *b0 = src_b + p * dim_N;        /* row p of B */
+        const play_fmt_t *b1 = b0 + dim_N;               /* row p+1 of B */
 
         for (m = 0; m + 1 < dim_M; m += 2) {        /* rows m, m+1 of dst */
-            const float *a0 = src_a + m * dim_N;    /* row m of A */
-            const float *a1 = a0 + dim_N;           /* row m+1 of A */
+            const play_fmt_t *a0 = src_a + m * dim_N;    /* row m of A */
+            const play_fmt_t *a1 = a0 + dim_N;           /* row m+1 of A */
             float s00, s01, s10, s11;               /* dst[m][p], dst[m][p+1], dst[m+1][p], dst[m+1][p+1] */
 
             s00 = 0;
@@ -71,7 +127,7 @@ static int matrix_mul_trans_B_pulp_open_cluster(const float *src_a, const float 
 
         if (m < dim_M) {
             /* odd dim_M: last row of A, 1x2 block */
-            const float *a0 = src_a + m * dim_N;
+            const play_fmt_t *a0 = src_a + m * dim_N;
             float s0, s1;
 
             s0 = 0;
@@ -93,11 +149,11 @@ static int matrix_mul_trans_B_pulp_open_cluster(const float *src_a, const float 
 
     if (p < row_end) {
         /* odd number of rows of B for this core: last row, 2x1 blocks then 1x1 */
-        const float *b0 = src_b + p * dim_N;
+        const play_fmt_t *b0 = src_b + p * dim_N;
 
         for (m = 0; m + 1 < dim_M; m += 2) {
-            const float *a0 = src_a + m * dim_N;
-            const float *a1 = a0 + dim_N;
+            const play_fmt_t *a0 = src_a + m * dim_N;
+            const play_fmt_t *a1 = a0 + dim_N;
             float s0, s1;
 
             s0 = 0;
@@ -117,7 +173,7 @@ static int matrix_mul_trans_B_pulp_open_cluster(const float *src_a, const float 
         }
 
         if (m < dim_M) {
-            const float *a0 = src_a + m * dim_N;
+            const play_fmt_t *a0 = src_a + m * dim_N;
             float s0;
 
             s0 = 0;
@@ -140,9 +196,11 @@ exit:
     return 0;
 }
 
+#endif  /* PLAY_PACKED */
+
 #else   /* CLUSTER */
 
-static int matrix_mul_trans_B_pulp_open_fc(const float *src_a, const float *src_b, float *dst, const int dim_M, const int dim_N, const int dim_P)
+static int matrix_mul_trans_B_pulp_open_fc(const play_fmt_t * restrict src_a, const play_fmt_t * restrict src_b, play_fmt_t * restrict dst, const int dim_M, const int dim_N, const int dim_P)
 {
     float sum;
 
@@ -160,7 +218,7 @@ static int matrix_mul_trans_B_pulp_open_fc(const float *src_a, const float *src_
 
 #endif  /* CLUSTER */
 
-int matrix_mul_trans_B_impl(const float *src_a, const float *src_b, float *dst, const int dim_M, const int dim_N, const int dim_P)
+int matrix_mul_trans_B_impl(const play_fmt_t * restrict src_a, const play_fmt_t * restrict src_b, play_fmt_t * restrict dst, const int dim_M, const int dim_N, const int dim_P)
 {
     int ret;
 

@@ -5,16 +5,82 @@
 
 #ifdef CLUSTER
 
-static int vector_offset_pulp_open_cluster(const float *src, const float offset, float *dst, const int len)
+#ifdef PLAY_PACKED
+
+static int vector_offset_pulp_open_cluster(const play_fmt_t * restrict src, const play_fmt_t offset, play_fmt_t * restrict dst, const int len)
+{
+    const play_fmt_v2_t *s2;
+    play_fmt_v2_t *d2;
+    play_fmt_v2_t offset2;
+    int tot_ops;
+    int block;
+    int start;
+    int left;
+    int end;
+    int id;
+    int op;
+    int i;
+
+    id = pi_core_id();
+    block = len / NUM_CORES;
+    left = len % NUM_CORES;
+    start = id * block + (id < left ? id : left);
+    end = start + block + (id < left ? 1 : 0);
+
+    offset2[0] = offset;
+    offset2[1] = offset;
+
+    i = start;
+    if ((i & 1) && (i < end)) {
+        dst[i] = src[i] + offset;
+        i++;
+    }
+
+    s2 = (const play_fmt_v2_t *) &src[i];
+    d2 = (play_fmt_v2_t *) &dst[i];
+    tot_ops = (end - i) / 4;
+    op = 0;
+
+    if (tot_ops > 0) {
+        do {
+            play_fmt_v2_t x1, x2;
+
+            x1 = s2[0];
+            x2 = s2[1];
+
+            d2[0] = x1 + offset2;
+            d2[1] = x2 + offset2;
+
+            s2 += 2;
+            d2 += 2;
+            op++;
+        } while (op < tot_ops);
+        i += 4 * tot_ops;
+    }
+
+    for (; i < end; i++)
+        dst[i] = src[i] + offset;
+
+#if NUM_CORES > 1
+    pi_cl_team_barrier();
+#endif
+
+    return 0;
+}
+
+#else   /* PLAY_PACKED */
+
+static int vector_offset_pulp_open_cluster(const play_fmt_t * restrict src, const play_fmt_t offset, play_fmt_t * restrict dst, const int len)
 {
     int id;
     int i;
 
     id = pi_core_id();
 
+    UNROLL_VEC(2)
     for (i = 2 * id; (i + 1) < len; i += 2 * NUM_CORES) {
         int idx1, idx2;
-        float src1, src2;
+        play_fmt_t src1, src2;
 
         idx1 = i;
         idx2 = i + 1;
@@ -36,9 +102,11 @@ static int vector_offset_pulp_open_cluster(const float *src, const float offset,
     return 0;
 }
 
+#endif  /* PLAY_PACKED */
+
 #else   /* CLUSTER */
 
-static int vector_offset_pulp_open_fc(const float *src, const float offset, float *dst, const int len)
+static int vector_offset_pulp_open_fc(const play_fmt_t * restrict src, const play_fmt_t offset, play_fmt_t * restrict dst, const int len)
 {
     for (int i = 0; i < len; i++)
         dst[i] = src[i] + offset;
@@ -48,7 +116,7 @@ static int vector_offset_pulp_open_fc(const float *src, const float offset, floa
 
 #endif  /* CLUSTER */
 
-int vector_offset_impl(const float *src, const float offset, float *dst, const int len)
+int vector_offset_impl(const play_fmt_t * restrict src, const play_fmt_t offset, play_fmt_t * restrict dst, const int len)
 {
     int ret;
 

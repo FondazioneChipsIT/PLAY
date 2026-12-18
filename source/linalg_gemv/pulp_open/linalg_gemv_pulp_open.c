@@ -8,7 +8,80 @@
 PI_L1 float ZERO_f = 0.0f;
 PI_L1 float ONE_f = 1.0f;
 
-static int linalg_gemv_pulp_open_cluster(const float *mat, const float *vec_x, const float *vec_y, const float alpha, const float beta, float *dst, const int dim_M, const int dim_N)
+#ifdef PLAY_PACKED
+
+static int linalg_gemv_pulp_open_cluster(const play_fmt_t * restrict mat, const play_fmt_t * restrict vec_x, const play_fmt_t * restrict vec_y, const play_fmt_t alpha, const play_fmt_t beta, play_fmt_t * restrict dst, const int dim_M, const int dim_N)
+{
+    const play_fmt_v2_t *a2;
+    const play_fmt_v2_t *x2;
+    play_fmt_v2_t sum2_1;
+    play_fmt_v2_t sum2_2;
+    play_fmt_t sum;
+    int row_start;
+    int row_end;
+    int tot_ops;
+    int block;
+    int left;
+    int id;
+    int op;
+    int m;
+
+    if (alpha == ZERO_f) {
+        if (beta == ZERO_f)
+            vector_set_all(dst, ZERO_f, dim_M);
+        else if (beta == ONE_f)
+            vector_memcpy(vec_y, dst, dim_M);
+        else
+            vector_scale(vec_y, beta, dst, dim_M);
+        return 0;
+    }
+
+    id = pi_core_id();
+    block = dim_M / NUM_CORES;
+    left = dim_M % NUM_CORES;
+    row_start = id * block + (id < left ? id : left);
+    row_end = row_start + block + (id < left ? 1 : 0);
+    tot_ops = dim_N / 4;
+
+    for (m = row_start; m < row_end; m++) {
+        a2 = (const play_fmt_v2_t *) &mat[m * dim_N];
+        x2 = (const play_fmt_v2_t *) &vec_x[0];
+        sum2_1[0] = 0;
+        sum2_1[1] = 0;
+        sum2_2[0] = 0;
+        sum2_2[1] = 0;
+        op = 0;
+
+        if (tot_ops > 0) {
+            do {
+                sum2_1 += a2[0] * x2[0];
+                sum2_2 += a2[1] * x2[1];
+
+                a2 += 2;
+                x2 += 2;
+                op++;
+            } while (op < tot_ops);
+        }
+        if ((dim_N % 4) >= 2)
+            sum2_1 += a2[0] * x2[0];
+
+        sum2_1 += sum2_2;
+        sum = sum2_1[0] + sum2_1[1];
+        if (dim_N % 2)
+            sum += mat[m * dim_N + (dim_N - 1)] * vec_x[dim_N - 1];
+        dst[m] = alpha * sum + beta * vec_y[m];
+    }
+
+#if NUM_CORES > 1
+    pi_cl_team_barrier();
+#endif
+
+    return 0;
+}
+
+#else   /* PLAY_PACKED */
+
+static int linalg_gemv_pulp_open_cluster(const play_fmt_t * restrict mat, const play_fmt_t * restrict vec_x, const play_fmt_t * restrict vec_y, const play_fmt_t alpha, const play_fmt_t beta, play_fmt_t * restrict dst, const int dim_M, const int dim_N)
 {
     int row_start;
     int row_end;
@@ -44,10 +117,10 @@ static int linalg_gemv_pulp_open_cluster(const float *mat, const float *vec_x, c
     rows_quad = row_start + ((row_end - row_start) & ~3);
 
     for (m = row_start; m < rows_quad; m += 4) {    /* rows m..m+3 of mat and dst */
-        const float *r0 = mat + m * dim_N;          /* row m of mat */
-        const float *r1 = r0 + dim_N;               /* row m+1 of mat */
-        const float *r2 = r1 + dim_N;               /* row m+2 of mat */
-        const float *r3 = r2 + dim_N;               /* row m+3 of mat */
+        const play_fmt_t *r0 = mat + m * dim_N;          /* row m of mat */
+        const play_fmt_t *r1 = r0 + dim_N;               /* row m+1 of mat */
+        const play_fmt_t *r2 = r1 + dim_N;               /* row m+2 of mat */
+        const play_fmt_t *r3 = r2 + dim_N;               /* row m+3 of mat */
         float s0, s1, s2, s3;                       /* dst[m]..dst[m+3], before alpha and beta */
 
         s0 = 0;
@@ -74,7 +147,7 @@ static int linalg_gemv_pulp_open_cluster(const float *mat, const float *vec_x, c
 
     for (; m < row_end; m++) {
         /* leftover rows, one at a time with two accumulators */
-        const float *r0 = mat + m * dim_N;
+        const play_fmt_t *r0 = mat + m * dim_N;
         float s0, s1;
 
         s0 = 0;
@@ -98,12 +171,14 @@ exit:
     return 0;
 }
 
+#endif  /* PLAY_PACKED */
+
 #else   /* CLUSTER */
 
 float ZERO_f = 0.0f;
 float ONE_f = 1.0f;
 
-static int linalg_gemv_pulp_open_fc(const float *mat, const float *vec_x, const float *vec_y, const float alpha, const float beta, float *dst, const int dim_M, const int dim_N)
+static int linalg_gemv_pulp_open_fc(const play_fmt_t * restrict mat, const play_fmt_t * restrict vec_x, const play_fmt_t * restrict vec_y, const play_fmt_t alpha, const play_fmt_t beta, play_fmt_t * restrict dst, const int dim_M, const int dim_N)
 {
     float sum;
 
@@ -129,7 +204,7 @@ static int linalg_gemv_pulp_open_fc(const float *mat, const float *vec_x, const 
 
 #endif  /* CLUSTER */
 
-int linalg_gemv_impl(const float *mat, const float *vec_x, const float *vec_y, const float alpha, const float beta, float *dst, const int dim_M, const int dim_N)
+int linalg_gemv_impl(const play_fmt_t * restrict mat, const play_fmt_t * restrict vec_x, const play_fmt_t * restrict vec_y, const play_fmt_t alpha, const play_fmt_t beta, play_fmt_t * restrict dst, const int dim_M, const int dim_N)
 {
     int ret;
 

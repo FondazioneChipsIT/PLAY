@@ -7,7 +7,7 @@
 
 static PI_L1 float ONE_f = 1;
 
-static inline int swap_elems(int *vec, const int idx_a, const int idx_b)
+static inline int swap_elems(int * restrict vec, const int idx_a, const int idx_b)
 {
     int tmp;
 
@@ -18,7 +18,7 @@ static inline int swap_elems(int *vec, const int idx_a, const int idx_b)
     return 0;
 }
 
-static inline int swap_rows(float *mat, const int row_a, const int row_b, const int dim_M, const int dim_N)
+static inline int swap_rows(play_fmt_t * restrict mat, const int row_a, const int row_b, const int dim_M, const int dim_N)
 {
     for (int n = 0; n < dim_N; n++) {
         int idx_a, idx_b;
@@ -42,7 +42,7 @@ PI_L1 float local_max[NUM_CORES];
 PI_L1 float local_val[NUM_CORES];
 PI_L1 int local_row[NUM_CORES];
 
-static inline int set_permutation_identity(int *vec, const int len)
+static inline int set_permutation_identity(int * restrict vec, const int len)
 {
     int num_ops;
     int rem_ops;
@@ -84,7 +84,109 @@ static inline int set_permutation_identity(int *vec, const int len)
     return 0;
 }
 
-static int linalg_lu_decomp_pulp_open_cluster(float *mat, int *perm, const int dim_M, const int dim_N)
+#ifdef PLAY_PACKED
+
+PI_L1 float pivot;
+PI_L1 float p_inv;
+
+static int linalg_lu_decomp_pulp_open_cluster(play_fmt_t * restrict mat, int * restrict perm, const int dim_M, const int dim_N)
+{
+    play_fmt_v2_t factor2;
+    int dim_min;
+    int id;
+
+    set_permutation_identity(perm, dim_M);
+
+    id = pi_core_id();
+    dim_min = dim_M < dim_N ? dim_M : dim_N;
+
+    for (int k = 0; k < dim_min; k++) {
+        if (id == 0) {
+            int row_max;
+            float max_val;
+            float cur_val;
+
+            row_max = k;
+            max_val = fabsf(mat[k * dim_N + k]);
+
+            for (int m = k + 1; m < dim_M; m++) {
+                cur_val = fabsf(mat[m * dim_N + k]);
+                if (cur_val > max_val) {
+                    row_max = m;
+                    max_val = cur_val;
+                }
+            }
+
+            if (row_max != k) {
+                swap_rows(mat, k, row_max, dim_M, dim_N);
+                swap_elems(perm, k, row_max);
+            }
+
+            pivot = mat[k * dim_N + k];
+            if (pivot == 0) {
+#ifdef  ENABLE_LOGGING
+                printf("ERROR | Zero pivot found at position %d during LU decomposition - Matrix is singular\n", k);
+#endif  /* ENABLE_LOGGING */
+                pmsis_exit(-1);
+            } else {
+                p_inv = ONE_f / pivot;
+            }
+        }   /* id 0 */
+
+#if NUM_CORES > 1
+        pi_cl_team_barrier();
+#endif
+
+        int start;
+        int block;
+        int left;
+        int end;
+
+        block = (dim_M - (k + 1)) / NUM_CORES;
+        left = (dim_M - (k + 1)) % NUM_CORES;
+        start = id * block + (id < left ? id : left) + (k + 1);
+        end = start + block + (id < left ? 1 : 0);
+
+        for (int m = start; m < end; m++) {
+            const play_fmt_v2_t *k2;
+            play_fmt_v2_t *m2;
+            float factor;
+            int pairs;
+            int n;
+
+            factor = mat[m * dim_N + k] * p_inv;
+            mat[m * dim_N + k] = factor;
+            factor2[0] = factor;
+            factor2[1] = factor;
+
+            n = k + 1;
+            if ((n & 1) && (n < dim_N)) {
+                mat[m * dim_N + n] -= factor * mat[k * dim_N + n];
+                n++;
+            }
+
+            m2 = (play_fmt_v2_t *) &mat[m * dim_N + n];
+            k2 = (const play_fmt_v2_t *) &mat[k * dim_N + n];
+            pairs = (dim_N - n) / 2;
+            for (int j = 0; j < pairs; j++)
+                m2[j] -= factor2 * k2[j];
+
+            if ((dim_N - n) % 2)
+                mat[m * dim_N + (dim_N - 1)] -= factor * mat[k * dim_N + (dim_N - 1)];
+        }
+
+#if NUM_CORES > 1
+        pi_cl_team_barrier();
+#endif
+
+    }
+
+    return 0;
+}
+
+#else   /* PLAY_PACKED */
+
+static int linalg_lu_decomp_pulp_open_cluster(play_fmt_t * restrict mat, int * restrict perm, const int dim_M, const int dim_N)
 {
     float max_val;
     float val;
@@ -219,9 +321,11 @@ static int linalg_lu_decomp_pulp_open_cluster(float *mat, int *perm, const int d
     return 0;
 }
 
+#endif  /* PLAY_PACKED */
+
 #else   /* CLUSTER */
 
-static int set_permutation_identity(int *vec, const int len)
+static int set_permutation_identity(int * restrict vec, const int len)
 {
     for (int i = 0; i < len; i++)
         vec[i] = i;
@@ -229,7 +333,7 @@ static int set_permutation_identity(int *vec, const int len)
     return 0;
 }
 
-static int linalg_lu_decomp_pulp_open_fc(float *mat, int *perm, const int dim_M, const int dim_N)
+static int linalg_lu_decomp_pulp_open_fc(play_fmt_t * restrict mat, int * restrict perm, const int dim_M, const int dim_N)
 {
     float factor;
     float pivot;
@@ -245,9 +349,9 @@ static int linalg_lu_decomp_pulp_open_fc(float *mat, int *perm, const int dim_M,
 
         /* Partial Pivoting */
         row_max = k;
-        max = fabs(mat[k * dim_N + k]);
+        max = fabsf(mat[k * dim_N + k]);
         for (int m = k + 1; m < dim_M; m++) {
-            val = fabs(mat[m * dim_N + k]);
+            val = fabsf(mat[m * dim_N + k]);
             if (val > max) {
                 row_max = m;
                 max = val;
@@ -282,7 +386,7 @@ static int linalg_lu_decomp_pulp_open_fc(float *mat, int *perm, const int dim_M,
 
 #endif  /* CLUSTER */
 
-int linalg_lu_decomp_impl(float *mat, int *perm, const int dim_M, const int dim_N)
+int linalg_lu_decomp_impl(play_fmt_t * restrict mat, int * restrict perm, const int dim_M, const int dim_N)
 {
     int ret;
 

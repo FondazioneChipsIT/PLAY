@@ -28,7 +28,7 @@ static inline void barrier()
 #endif
 }
 
-static int matrix_set_identity(float *mat, const int dim_M)
+static int matrix_set_identity(play_fmt_t * restrict mat, const int dim_M)
 {
     int start;
     int block;
@@ -50,7 +50,7 @@ static int matrix_set_identity(float *mat, const int dim_M)
     return 0;
 }
 
-int linalg_svd_jacobi_pulp_open_cluster( float *mat, float *mat_V, float *vec_S, const int dim_M)
+int linalg_svd_jacobi_pulp_open_cluster( play_fmt_t * restrict mat, play_fmt_t * restrict mat_V, play_fmt_t * restrict vec_S, const int dim_M)
 {
     int pairs_per_round;
     float max_offdiag;
@@ -117,7 +117,7 @@ int linalg_svd_jacobi_pulp_open_cluster( float *mat, float *mat_V, float *vec_S,
                 if (i >= dim_M || j >= dim_M)
                     compute = false;
 
-                if (compute && fabs(mat[i * dim_M + j]) < EPSILON)
+                if (compute && fabsf(mat[i * dim_M + j]) < EPSILON)
                     compute = false;
 
                 if (compute) {
@@ -194,8 +194,8 @@ int linalg_svd_jacobi_pulp_open_cluster( float *mat, float *mat_V, float *vec_S,
                     mat_V[n * dim_M + j] = (sin * ni) + (cos * nj);
                 }
 
-                if (fabs(mat[i * dim_M + j]) > lmax)
-                    lmax = fabs(mat[i * dim_M + j]);
+                if (fabsf(mat[i * dim_M + j]) > lmax)
+                    lmax = fabsf(mat[i * dim_M + j]);
             }
 
             local_max[round & 1][id] = lmax;
@@ -261,7 +261,7 @@ static float TWO_f = 2.0f;
 static int MAX_ITER = 200;
 static float EPSILON = 1e-12;
 
-static int matrix_set_identity(float *mat, const int dim_M)
+static int matrix_set_identity(play_fmt_t * restrict mat, const int dim_M)
 {
     for (int m = 0; m < dim_M; m++)
         mat[m * dim_M + m] = ONE_f;
@@ -269,7 +269,7 @@ static int matrix_set_identity(float *mat, const int dim_M)
     return 0;
 }
 
-static int linalg_svd_jacobi_pulp_open_fc(float *mat, float *mat_V, float *vec_S, const int dim_M)
+static int linalg_svd_jacobi_pulp_open_fc(play_fmt_t * restrict mat, play_fmt_t * restrict mat_V, play_fmt_t * restrict vec_S, const int dim_M)
 {
     int iter;
     float max_offdiag;
@@ -290,7 +290,7 @@ static int linalg_svd_jacobi_pulp_open_fc(float *mat, float *mat_V, float *vec_S
                 if (i >= dim_M || j >= dim_M)
                     continue;
 
-                if (fabs(mat[i * dim_M + j]) < EPSILON)
+                if (fabsf(mat[i * dim_M + j]) < EPSILON)
                     continue;
 
                 tau = (mat[j * dim_M + j] - mat[i * dim_M + i]) / (TWO_f * mat[i * dim_M + j]);
@@ -338,8 +338,8 @@ static int linalg_svd_jacobi_pulp_open_fc(float *mat, float *mat_V, float *vec_S
                     mat_V[n * dim_M + j] = (sin * ni) + (cos * nj);
                 }
 
-                if (fabs(mat[i * dim_M + j]) > max_offdiag)
-                    max_offdiag = fabs(mat[i * dim_M + j]);
+                if (fabsf(mat[i * dim_M + j]) > max_offdiag)
+                    max_offdiag = fabsf(mat[i * dim_M + j]);
             }
         }
 
@@ -360,7 +360,7 @@ static int linalg_svd_jacobi_pulp_open_fc(float *mat, float *mat_V, float *vec_S
 
 #endif  /* CLUSTER */
 
-int linalg_svd_jacobi_impl(float *mat, float *mat_V, float *vec_S, const int dim_M)
+int linalg_svd_jacobi_impl(play_fmt_t * restrict mat, play_fmt_t * restrict mat_V, play_fmt_t * restrict vec_S, const int dim_M)
 {
     int ret;
 
