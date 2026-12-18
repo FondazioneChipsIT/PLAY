@@ -54,6 +54,7 @@ static int linalg_svd_lsv_pulp_open_cluster(const float *src, float *mat_V, floa
             if (rem_ops_M)
                 dst[(dim_M - 1) * dim_N + k] = 0;
 
+            k++;
             continue;
         } else {
             s_inv = ONE_f / s;
@@ -112,7 +113,7 @@ int linalg_svd_lsv_pulp_open_fc(const float *src, float *mat_V, float *vec_S, fl
     for (int k = 0; k < dim_N; k++) {
         /* Optimization */
         if (vec_S[k] < EPSILON) {
-            printf("setting %d-th col to 0\n");
+            printf("setting %d-th col to 0\n", k);
             /* Set k-th column of dst to 0 */
             for (int m = 0; m < dim_M; m++)
                 dst[m * dim_N + k] = 0;
@@ -126,6 +127,8 @@ int linalg_svd_lsv_pulp_open_fc(const float *src, float *mat_V, float *vec_S, fl
             dst[m * dim_N + k] = sum / vec_S[k];
         }
     }
+
+    return 0;
 }
 
 #endif  /* CLUSTER */
