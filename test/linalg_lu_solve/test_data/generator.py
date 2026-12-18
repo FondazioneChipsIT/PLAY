@@ -23,6 +23,7 @@ def generate_solvable_system(n):
     """Generate a a solvable linear system Ax = b with a square matrix."""
     A = np.random.randn(n, n)
     A += np.diag(np.full(n, 50.0))  # Adds a dominant diagonal for better stability
+    A = A[np.random.permutation(n)] # Shuffles the rows so that the pivoting is not trivial
     x = np.random.randn(n)
     b = A @ x
     return A, x, b
@@ -34,6 +35,7 @@ def lu_decomp(mat):
     dim_min = min(rows, cols)
 
     perm, L, U = lu(mat, permute_l=False, p_indices=True)
+    perm = np.argsort(perm)     # row k of the result comes from row perm[k] of the input
 
     dst = np.copy(mat)
 
@@ -79,7 +81,7 @@ def generate_header_file(M, mat, b, perm, expected, filename="data.h"):
 
         f.write(f"#define DIM_M {M}\n\n")
 
-        f.write("#if TARGET_IS_SPATZ\n\n")
+        f.write("#if TARGET_IS_SPATZ || TARGET_IS_MAGIA\n\n")
 
         f.write(f"float LU[] = {format_matrix(mat)};\n")
         f.write(f"float b[] = {format_array(b)};\n")
