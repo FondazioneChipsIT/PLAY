@@ -9,8 +9,9 @@
 
 static int matrix_trans_pulp_open_cluster(const play_fmt_t * restrict src, play_fmt_t * restrict dst, const int dim_M, const int dim_N)
 {
-    int col_pairs;
+    int core_has_leftovers;
     int pair_start;
+    int col_pairs;
     int pair_end;
     int block;
     int left;
@@ -23,36 +24,39 @@ static int matrix_trans_pulp_open_cluster(const play_fmt_t * restrict src, play_
     left = col_pairs % NUM_CORES;
     pair_start = id * block + (id < left ? id : left);
     pair_end = pair_start + block + (id < left ? 1 : 0);
+    core_has_leftovers = (dim_N % 2) & (id == col_pairs % NUM_CORES);
 
     for (j = pair_start; j < pair_end; j++) {
-        const play_fmt_t *s0;
-        const play_fmt_t *s1;
-        play_fmt_t *d0;
-        play_fmt_t *d1;
+        const play_fmt_t *src0;
+        const play_fmt_t *src1;
+        play_fmt_t *dst0;
+        play_fmt_t *dst1;
 
         n = 2 * j;
-        s0 = &src[n];                   /* src[m][n], src[m][n + 1] */
-        s1 = &src[dim_N + n];           /* src[m + 1][n], src[m + 1][n + 1] */
-        d0 = &dst[n * dim_M];           /* dst[n][m] */
-        d1 = &dst[(n + 1) * dim_M];     /* dst[n + 1][m] */
+        src0 = &src[n];                 /* src[m][n], src[m][n + 1]         */
+        src1 = &src[dim_N + n];         /* src[m + 1][n], src[m + 1][n + 1] */
+        dst0 = &dst[n * dim_M];         /* dst[n][m]                        */
+        dst1 = &dst[(n + 1) * dim_M];   /* dst[n + 1][m]                    */
+
         for (m = 0; (m + 1) < dim_M; m += 2) {
             play_fmt_packed_t r0, r1;
 
-            r0 = *(const play_fmt_packed_t *) s0;
-            r1 = *(const play_fmt_packed_t *) s1;
-            s0 += 2 * dim_N;
-            s1 += 2 * dim_N;
+            r0 = *(const play_fmt_packed_t *) src0;
+            r1 = *(const play_fmt_packed_t *) src1;
+            src0 += 2 * dim_N;
+            src1 += 2 * dim_N;
 
-            *(play_fmt_packed_t *) &d0[m] = __VSHUFFLE2(r0, r1, 0, 2);
-            *(play_fmt_packed_t *) &d1[m] = __VSHUFFLE2(r0, r1, 1, 3);
+            *(play_fmt_packed_t *) &dst0[m] = __VSHUFFLE2(r0, r1, 0, 2);
+            *(play_fmt_packed_t *) &dst1[m] = __VSHUFFLE2(r0, r1, 1, 3);
         }
+
         if (m < dim_M) {
-            d0[m] = s0[0];
-            d1[m] = s0[1];
+            dst0[m] = src0[0];
+            dst1[m] = src0[1];
         }
     }
 
-    if ((dim_N % 2) && (id == col_pairs % NUM_CORES)) {
+    if (core_has_leftovers) {
         n = dim_N - 1;
         for (m = 0; m < dim_M; m++)
             dst[n * dim_M + m] = src[m * dim_N + n];
@@ -70,9 +74,8 @@ static int matrix_trans_pulp_open_cluster(const play_fmt_t * restrict src, play_
 static int matrix_trans_pulp_open_cluster(const play_fmt_t * restrict src, play_fmt_t * restrict dst, const int dim_M, const int dim_N)
 {
     int col_start;
-    int col_end;
     int num_ops;
-    int rem_ops;
+    int col_end;
     int block;
     int left;
     int m, n;
@@ -80,47 +83,33 @@ static int matrix_trans_pulp_open_cluster(const play_fmt_t * restrict src, play_
     int id;
 
     id = pi_core_id();
+    num_ops = dim_M / 2;
     block = dim_N / NUM_CORES;
     left = dim_N % NUM_CORES;
     col_start = id * block + (id < left ? id : left);
     col_end = col_start + block + (id < left ? 1 : 0);
-    num_ops = dim_M / 2;
-    rem_ops = dim_M % 2;
 
-    if (col_start >= col_end || dim_M < 2) {
-        for (n = col_start; n < col_end; n++)
-            for (m = 0; m < dim_M; m++)
-                dst[n * dim_M + m] = src[m * dim_N + n];
-        goto exit;
-    }
-
-    n = col_start;
-    do {
+    for (n = col_start; n < col_end; n++) {
         m = 0;
-        ops = 0;
-        do {
+        for (ops = 0; ops < num_ops; ops++) {
+            int idx1, idx2;
             play_fmt_t src1, src2;
 
-            src1 = src[m * dim_N + n];
-            src2 = src[(m + 1) * dim_N + n];
+            idx1 = m * dim_N + n;
+            idx2 = (m + 1) * dim_N + n;
+            src1 = src[idx1];
+            src2 = src[idx2];
+
             dst[n * dim_M + m] = src1;
             dst[n * dim_M + (m + 1)] = src2;
-
             m += 2;
-            ops ++;
-        } while (ops < num_ops);
-        n++;
-    } while (n < col_end);
-
-    if (rem_ops) {
-        n = col_start;
-        do {
-            dst[n * dim_M + (dim_M - 1)] = src[(dim_M - 1) * dim_N + n];
-            n++;
-        } while (n < col_end);
+        }
     }
 
-exit:
+    if (dim_M % 2) {
+        for (n = col_start; n < col_end; n++)
+            dst[n * dim_M + (dim_M - 1)] = src[(dim_M - 1) * dim_N + n];
+    }
 
 #if NUM_CORES > 1
     pi_cl_team_barrier();
