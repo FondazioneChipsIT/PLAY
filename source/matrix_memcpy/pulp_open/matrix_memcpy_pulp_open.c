@@ -7,49 +7,39 @@
 
 #ifdef PLAY_PACKED
 
-int matrix_memcpy_pulp_open_cluster(const play_fmt_t * restrict src, play_fmt_t * restrict dst, const int dim_M, const int dim_N)
+static int matrix_memcpy_pulp_open_cluster(const play_fmt_t * restrict src, play_fmt_t * restrict dst, const int dim_M, const int dim_N)
 {
-    const play_fmt_packed_t *s2;
-    play_fmt_packed_t *d2;
-    int row_start;
-    int row_end;
-    int block;
-    int left;
-    int pairs;
+    const play_fmt_packed_t * restrict src_packed;
+    play_fmt_packed_t * restrict dst_packed;
+    int core_has_leftovers;
+    int num_pairs;
+    int len;
     int id;
-    int i, j;
+    int i;
 
     id = pi_core_id();
-    block = dim_M / NUM_CORES;
-    left = dim_M % NUM_CORES;
-    row_start = id * block + (id < left ? id : left);
-    row_end = row_start + block + (id < left ? 1 : 0);
+    len = dim_M * dim_N;
+    num_pairs = len / 2;
+    core_has_leftovers = (len % 4) & (id == (len / 4) % NUM_CORES);
+    src_packed = (const play_fmt_packed_t *) src;
+    dst_packed = (play_fmt_packed_t *) dst;
 
-    i = row_start * dim_N;
-    if ((i & 1) && (i < row_end * dim_N)) {
-        dst[i] = src[i];
-        i++;
+    for (i = 2 * id; (i + 1) < num_pairs; i += 2 * NUM_CORES) {
+        int idx1, idx2;
+        play_fmt_packed_t src1, src2;
+
+        idx1 = i;
+        idx2 = i + 1;
+        src1 = src_packed[idx1];
+        src2 = src_packed[idx2];
+
+        dst_packed[idx1] = src1;
+        dst_packed[idx2] = src2;
     }
 
-    s2 = (const play_fmt_packed_t *) &src[i];
-    d2 = (play_fmt_packed_t *) &dst[i];
-    pairs = (row_end * dim_N - i) / 2;
-
-    for (j = 0; (j + 1) < pairs; j += 2) {
-        play_fmt_packed_t s1, s3;
-
-        s1 = s2[j];
-        s3 = s2[j + 1];
-
-        d2[j] = s1;
-        d2[j + 1] = s3;
-    }
-    if (j < pairs)
-        d2[j] = s2[j];
-
-    i += 2 * pairs;
-    if (i < row_end * dim_N)
-        dst[i] = src[i];
+    if (core_has_leftovers)
+        for (i = len - (len % 4); i < len; i++)
+            dst[i] = src[i];
 
 #if NUM_CORES > 1
     pi_cl_team_barrier();
@@ -60,14 +50,16 @@ int matrix_memcpy_pulp_open_cluster(const play_fmt_t * restrict src, play_fmt_t 
 
 #else   /* PLAY_PACKED */
 
-int matrix_memcpy_pulp_open_cluster(const play_fmt_t * restrict src, play_fmt_t * restrict dst, const int dim_M, const int dim_N)
+static int matrix_memcpy_pulp_open_cluster(const play_fmt_t * restrict src, play_fmt_t * restrict dst, const int dim_M, const int dim_N)
 {
+    int core_has_leftovers;
     int len;
     int id;
     int i;
 
     id = pi_core_id();
     len = dim_M * dim_N;
+    core_has_leftovers = (len % 2) & (id == (len / 2) % NUM_CORES);
 
     UNROLL_VEC(2)
     for (i = 2 * id; (i + 1) < len; i += 2 * NUM_CORES) {
@@ -83,7 +75,7 @@ int matrix_memcpy_pulp_open_cluster(const play_fmt_t * restrict src, play_fmt_t 
         dst[idx2] = src2;
     }
 
-    if ((len % 2) && (id == (len / 2) % NUM_CORES))
+    if (core_has_leftovers)
         dst[len - 1] = src[len - 1];
 
 #if NUM_CORES > 1
