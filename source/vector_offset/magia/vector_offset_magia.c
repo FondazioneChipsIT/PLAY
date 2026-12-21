@@ -10,7 +10,7 @@
 
 #include "vector_offset_params.h"
 
-static void fill_task_params(volatile vector_offset_params_t *params, const float *src, const float offset, float *dst, const int len)
+static void fill_task_params(volatile vector_offset_params_t *params, const play_fmt_t *src, const play_fmt_t offset, play_fmt_t *dst, const int len)
 {
     params->src = src;
     params->offset = offset;
@@ -46,7 +46,7 @@ static int offload_task_to_spatz(volatile vector_offset_params_t *params)
 
 #endif  /* CLUSTER */
 
-int vector_offset_impl(const float *src, const float offset, float *dst, const int len)
+int vector_offset_impl(const play_fmt_t *src, const play_fmt_t offset, play_fmt_t *dst, const int len)
 {
     volatile vector_offset_params_t params;
     int ret;
