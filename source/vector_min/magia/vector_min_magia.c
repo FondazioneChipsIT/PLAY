@@ -10,7 +10,7 @@
 
 #include "vector_min_params.h"
 
-static void fill_task_params(volatile vector_min_params_t *params, const float *src, float *min, const int len)
+static void fill_task_params(volatile vector_min_params_t *params, const play_fmt_t *src, play_fmt_t *min, const int len)
 {
     params->src = src;
     params->min = min;
@@ -45,7 +45,7 @@ static int offload_task_to_spatz(volatile vector_min_params_t *params)
 
 #endif  /* CLUSTER */
 
-int vector_min_impl(const float *src, float *min, const int len)
+int vector_min_impl(const play_fmt_t *src, play_fmt_t *min, const int len)
 {
     volatile vector_min_params_t params;
     int ret;
