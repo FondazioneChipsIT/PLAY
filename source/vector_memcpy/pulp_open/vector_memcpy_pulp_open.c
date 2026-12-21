@@ -3,59 +3,41 @@
 
 #include "pmsis.h"
 
-#ifdef  CLUSTER
+#if CLUSTER
 
 #ifdef PLAY_PACKED
 
 static int vector_memcpy_pulp_open_cluster(const play_fmt_t * restrict src, play_fmt_t * restrict dst, const int len)
 {
-    const play_fmt_packed_t *s2;
-    play_fmt_packed_t *d2;
-    int tot_ops;
-    int block;
-    int start;
-    int left;
-    int end;
+    const play_fmt_packed_t * restrict src_packed;
+    play_fmt_packed_t * restrict dst_packed;
+    int core_has_leftovers;
+    int num_pairs;
     int id;
-    int op;
     int i;
 
     id = pi_core_id();
-    block = len / NUM_CORES;
-    left = len % NUM_CORES;
-    start = id * block + (id < left ? id : left);
-    end = start + block + (id < left ? 1 : 0);
+    num_pairs = len / 2;
+    core_has_leftovers = (len % 4) & (id == (len / 4) % NUM_CORES);
+    src_packed = (const play_fmt_packed_t *) src;
+    dst_packed = (play_fmt_packed_t *) dst;
 
-    i = start;
-    if ((i & 1) && (i < end)) {
-        dst[i] = src[i];
-        i++;
+    for (i = 2 * id; (i + 1) < num_pairs; i += 2 * NUM_CORES) {
+        int idx1, idx2;
+        play_fmt_packed_t src1, src2;
+
+        idx1 = i;
+        idx2 = i + 1;
+        src1 = src_packed[idx1];
+        src2 = src_packed[idx2];
+
+        dst_packed[idx1] = src1;
+        dst_packed[idx2] = src2;
     }
 
-    s2 = (const play_fmt_packed_t *) &src[i];
-    d2 = (play_fmt_packed_t *) &dst[i];
-    tot_ops = (end - i) / 4;
-    op = 0;
-
-    if (tot_ops > 0) {
-        do {
-            play_fmt_packed_t x1, x2;
-
-            x1 = s2[0];
-            x2 = s2[1];
-
-            d2[0] = x1;
-            d2[1] = x2;
-
-            s2 += 2;
-            d2 += 2;
-            op++;
-        } while (op < tot_ops);
-        i += 4 * tot_ops;
-    }
-
-    for (; i < end; i++)
-        dst[i] = src[i];
+    if (core_has_leftovers)
+        for (i = len - (len % 4); i < len; i++)
+            dst[i] = src[i];
 
 #if NUM_CORES > 1
     pi_cl_team_barrier();
@@ -68,10 +50,12 @@ static int vector_memcpy_pulp_open_cluster(const play_fmt_t * restrict src, play
 
 static int vector_memcpy_pulp_open_cluster(const play_fmt_t * restrict src, play_fmt_t * restrict dst, const int len)
 {
+    int core_has_leftovers;
     int id;
     int i;
 
     id = pi_core_id();
+    core_has_leftovers = (len % 2) & (id == (len / 2) % NUM_CORES);
 
     UNROLL_VEC(2)
     for (i = 2 * id; (i + 1) < len; i += 2 * NUM_CORES) {
@@ -87,7 +71,7 @@ static int vector_memcpy_pulp_open_cluster(const play_fmt_t * restrict src, play
         dst[idx2] = src2;
     }
 
-    if ((len % 2) && (id == (len / 2) % NUM_CORES))
+    if (core_has_leftovers)
         dst[len - 1] = src[len - 1];
 
 #if NUM_CORES > 1
@@ -115,11 +99,11 @@ int vector_memcpy_impl(const play_fmt_t * restrict src, play_fmt_t * restrict ds
 {
     int ret;
 
-#ifdef  CLUSTER
+#if CLUSTER
     ret = vector_memcpy_pulp_open_cluster(src, dst, len);
-#else   /* CLUSTER */
+#else
     ret = vector_memcpy_pulp_open_fc(src, dst, len);
-#endif  /* CLUSTER */
+#endif
 
     return ret;
 }

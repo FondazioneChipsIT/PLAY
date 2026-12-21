@@ -10,7 +10,7 @@
 
 #include "vector_memcpy_params.h"
 
-static void fill_task_params(volatile vector_memcpy_params_t *params, const float *src, float *dst, const int len)
+static void fill_task_params(volatile vector_memcpy_params_t *params, const play_fmt_t *src, play_fmt_t *dst, const int len)
 {
     params->src = src;
     params->dst = dst;
@@ -45,7 +45,7 @@ static int offload_task_to_spatz(volatile vector_memcpy_params_t *params)
 
 #endif  /* CLUSTER */
 
-int vector_memcpy_impl(const float *src, float *dst, const int len)
+int vector_memcpy_impl(const play_fmt_t *src, play_fmt_t *dst, const int len)
 {
     volatile vector_memcpy_params_t params;
     int ret;
