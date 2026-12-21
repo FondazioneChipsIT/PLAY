@@ -10,7 +10,7 @@
 
 #include "matrix_set_all_params.h"
 
-static void fill_task_params(volatile matrix_set_all_params_t *params, float *mat, const float val, const int dim_M, const int dim_N)
+static void fill_task_params(volatile matrix_set_all_params_t *params, play_fmt_t *mat, const play_fmt_t val, const int dim_M, const int dim_N)
 {
     params->mat = mat;
     params->val = val;
@@ -46,7 +46,7 @@ static int offload_task_to_spatz(volatile matrix_set_all_params_t *params)
 
 #endif  /* CLUSTER */
 
-int matrix_set_all_impl(float *mat, const float val, const int dim_M, const int dim_N)
+int matrix_set_all_impl(play_fmt_t *mat, const play_fmt_t val, const int dim_M, const int dim_N)
 {
     volatile matrix_set_all_params_t params;
     int ret;
