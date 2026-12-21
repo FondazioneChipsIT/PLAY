@@ -44,6 +44,12 @@ ifneq ($(or $(FORMAT),FP32),FP32)
 APP_CFLAGS += -DTOLL_ABS=0.1f -DTOLL_REL=0.01f
 endif
 
+# The 16-bit formats do not reach the tolerance on this test: the off-diagonal elements round to
+# zero before the eigenvalues converge (FP16: result matrix; BF16: result, V and S)
+ifneq ($(filter $(FORMAT),FP16 BF16),)
+$(warning linalg_svd_jacobi does not converge with FORMAT=$(FORMAT): the test is expected to fail)
+endif
+
 ifdef ENABLE_LOGGING
 APP_CFLAGS += -DENABLE_LOGGING
 endif

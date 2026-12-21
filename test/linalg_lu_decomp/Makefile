@@ -40,6 +40,12 @@ ifdef PACKED
 APP_CFLAGS += -DPLAY_PACKED
 endif
 
+# BF16 does not reach the tolerance on this test: with 8 bits of mantissa the partial pivoting
+# picks different rows than the FP32 reference, so the LU factors and the permutation differ
+ifeq ($(FORMAT),BF16)
+$(warning linalg_lu_decomp is not accurate with FORMAT=BF16: the test is expected to fail)
+endif
+
 ifdef ENABLE_LOGGING
 APP_CFLAGS += -DENABLE_LOGGING
 endif

@@ -48,6 +48,11 @@ ifneq ($(or $(FORMAT),FP32),FP32)
 APP_CFLAGS += -DTOLL_ABS=0.1f -DTOLL_REL=0.01f
 endif
 
+# BF16 does not reach the tolerance on this test (the Jacobi step does not converge in bfloat16)
+ifeq ($(FORMAT),BF16)
+$(warning linalg_svd does not converge with FORMAT=BF16: the test is expected to fail)
+endif
+
 ifdef ENABLE_LOGGING
 APP_CFLAGS += -DENABLE_LOGGING
 endif
