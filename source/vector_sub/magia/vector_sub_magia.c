@@ -10,7 +10,7 @@
 
 #include "vector_sub_params.h"
 
-static void fill_task_params(volatile vector_sub_params_t *params, const float *src_a, const float *src_b, float *dst, const int len)
+static void fill_task_params(volatile vector_sub_params_t *params, const play_fmt_t *src_a, const play_fmt_t *src_b, play_fmt_t *dst, const int len)
 {
     params->src_a = src_a;
     params->src_b = src_b;
@@ -46,7 +46,7 @@ static int offload_task_to_spatz(volatile vector_sub_params_t *params)
 
 #endif  /* CLUSTER */
 
-int vector_sub_impl(const float *src_a, const float *src_b, float *dst, const int len)
+int vector_sub_impl(const play_fmt_t *src_a, const play_fmt_t *src_b, play_fmt_t *dst, const int len)
 {
     volatile vector_sub_params_t params;
     int ret;

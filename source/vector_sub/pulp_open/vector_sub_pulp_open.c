@@ -9,59 +9,40 @@
 
 static int vector_sub_pulp_open_cluster(const play_fmt_t * restrict src_a, const play_fmt_t * restrict src_b, play_fmt_t * restrict dst, const int len)
 {
-    const play_fmt_packed_t *a2;
-    const play_fmt_packed_t *b2;
-    play_fmt_packed_t *d2;
-    int tot_ops;
-    int block;
-    int start;
-    int left;
-    int end;
+    const play_fmt_packed_t * restrict src_a_packed;
+    const play_fmt_packed_t * restrict src_b_packed;
+    play_fmt_packed_t * restrict dst_packed;
+    int core_has_leftovers;
+    int num_pairs;
     int id;
-    int op;
     int i;
 
     id = pi_core_id();
-    block = len / NUM_CORES;
-    left = len % NUM_CORES;
-    start = id * block + (id < left ? id : left);
-    end = start + block + (id < left ? 1 : 0);
+    num_pairs = len / 2;
+    core_has_leftovers = (len % 4) & (id == (len / 4) % NUM_CORES);
+    src_a_packed = (const play_fmt_packed_t *) src_a;
+    src_b_packed = (const play_fmt_packed_t *) src_b;
+    dst_packed = (play_fmt_packed_t *) dst;
 
-    i = start;
-    if ((i & 1) && (i < end)) {
-        dst[i] = src_a[i] - src_b[i];
-        i++;
+    for (i = 2 * id; (i + 1) < num_pairs; i += 2 * NUM_CORES) {
+        int idx1, idx2;
+        play_fmt_packed_t a1, a2;
+        play_fmt_packed_t b1, b2;
+
+        idx1 = i;
+        idx2 = i + 1;
+        a1 = src_a_packed[idx1];
+        b1 = src_b_packed[idx1];
+        a2 = src_a_packed[idx2];
+        b2 = src_b_packed[idx2];
+
+        dst_packed[idx1] = a1 - b1;
+        dst_packed[idx2] = a2 - b2;
     }
 
-    a2 = (const play_fmt_packed_t *) &src_a[i];
-    b2 = (const play_fmt_packed_t *) &src_b[i];
-    d2 = (play_fmt_packed_t *) &dst[i];
-    tot_ops = (end - i) / 4;
-    op = 0;
-
-    if (tot_ops > 0) {
-        do {
-            play_fmt_packed_t a1, a3;
-            play_fmt_packed_t b1, b3;
-
-            a1 = a2[0];
-            b1 = b2[0];
-            a3 = a2[1];
-            b3 = b2[1];
-
-            d2[0] = a1 - b1;
-            d2[1] = a3 - b3;
-
-            a2 += 2;
-            b2 += 2;
-            d2 += 2;
-            op++;
-        } while (op < tot_ops);
-        i += 4 * tot_ops;
-    }
-
-    for (; i < end; i++)
-        dst[i] = src_a[i] - src_b[i];
+    if (core_has_leftovers)
+        for (i = len - (len % 4); i < len; i++)
+            dst[i] = src_a[i] - src_b[i];
 
 #if NUM_CORES > 1
     pi_cl_team_barrier();
@@ -74,10 +55,12 @@ static int vector_sub_pulp_open_cluster(const play_fmt_t * restrict src_a, const
 
 static int vector_sub_pulp_open_cluster(const play_fmt_t * restrict src_a, const play_fmt_t * restrict src_b, play_fmt_t * restrict dst, const int len)
 {
+    int core_has_leftovers;
     int id;
     int i;
 
     id = pi_core_id();
+    core_has_leftovers = (len % 2) & (id == (len / 2) % NUM_CORES);
 
     UNROLL_VEC(2)
     for (i = 2 * id; (i + 1) < len; i += 2 * NUM_CORES) {
@@ -96,7 +79,7 @@ static int vector_sub_pulp_open_cluster(const play_fmt_t * restrict src_a, const
         dst[idx2] = a2 - b2;
     }
 
-    if ((len % 2) && (id == (len / 2) % NUM_CORES))
+    if (core_has_leftovers)
         dst[len - 1] = src_a[len - 1] - src_b[len - 1];
 
 #if NUM_CORES > 1
