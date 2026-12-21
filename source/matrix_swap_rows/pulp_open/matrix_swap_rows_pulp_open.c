@@ -9,48 +9,48 @@
 
 static int matrix_swap_rows_pulp_open_cluster(play_fmt_t * restrict mat, const int row_a, const int row_b, const int dim_N)
 {
-    play_fmt_packed_t *a2;
-    play_fmt_packed_t *b2;
+    play_fmt_packed_t * restrict mat_a_packed;
+    play_fmt_packed_t * restrict mat_b_packed;
+    play_fmt_t * restrict mat_a;
+    play_fmt_t * restrict mat_b;
+    int core_has_leftovers;
     play_fmt_t tmp;
-    int start;
-    int block;
-    int left;
-    int pairs;
-    int end;
+    int num_pairs;
     int id;
-    int n;
+    int i;
 
     id = pi_core_id();
-    block = dim_N / NUM_CORES;
-    left = dim_N % NUM_CORES;
-    start = id * block + (id < left ? id : left);
-    end = start + block + (id < left ? 1 : 0);
+    num_pairs = dim_N / 2;
+    core_has_leftovers = (dim_N % 4) & (id == (dim_N / 4) % NUM_CORES);
+    mat_a = &mat[row_a * dim_N];
+    mat_b = &mat[row_b * dim_N];
+    mat_a_packed = (play_fmt_packed_t *) mat_a;
+    mat_b_packed = (play_fmt_packed_t *) mat_b;
 
-    n = start;
-    if (((row_a * dim_N + n) & 1) && (n < end)) {
-        tmp = mat[row_a * dim_N + n];
-        mat[row_a * dim_N + n] = mat[row_b * dim_N + n];
-        mat[row_b * dim_N + n] = tmp;
-        n++;
+    for (i = 2 * id; (i + 1) < num_pairs; i += 2 * NUM_CORES) {
+        int idx1, idx2;
+        play_fmt_packed_t a1, a2;
+        play_fmt_packed_t b1, b2;
+
+        idx1 = i;
+        idx2 = i + 1;
+        a1 = mat_a_packed[idx1];
+        b1 = mat_b_packed[idx1];
+        a2 = mat_a_packed[idx2];
+        b2 = mat_b_packed[idx2];
+
+        mat_a_packed[idx1] = b1;
+        mat_b_packed[idx1] = a1;
+        mat_a_packed[idx2] = b2;
+        mat_b_packed[idx2] = a2;
     }
 
-    a2 = (play_fmt_packed_t *) &mat[row_a * dim_N + n];
-    b2 = (play_fmt_packed_t *) &mat[row_b * dim_N + n];
-    pairs = (end - n) / 2;
-
-    for (int j = 0; j < pairs; j++) {
-        play_fmt_packed_t tmp2;
-
-        tmp2 = a2[j];
-        a2[j] = b2[j];
-        b2[j] = tmp2;
-    }
-
-    n += 2 * pairs;
-    if (n < end) {
-        tmp = mat[row_a * dim_N + n];
-        mat[row_a * dim_N + n] = mat[row_b * dim_N + n];
-        mat[row_b * dim_N + n] = tmp;
+    if (core_has_leftovers) {
+        for (i = dim_N - (dim_N % 4); i < dim_N; i++) {
+            tmp = mat_a[i];
+            mat_a[i] = mat_b[i];
+            mat_b[i] = tmp;
+        }
     }
 
 #if NUM_CORES > 1
@@ -64,24 +64,41 @@ static int matrix_swap_rows_pulp_open_cluster(play_fmt_t * restrict mat, const i
 
 static int matrix_swap_rows_pulp_open_cluster(play_fmt_t * restrict mat, const int row_a, const int row_b, const int dim_N)
 {
+    play_fmt_t * restrict mat_a;
+    play_fmt_t * restrict mat_b;
+    int core_has_leftovers;
     play_fmt_t tmp;
-    int start;
-    int block;
-    int left;
-    int end;
     int id;
+    int i;
 
     id = pi_core_id();
-    block = dim_N / NUM_CORES;
-    left = dim_N % NUM_CORES;
-    start = id * block + (id < left ? id : left);
-    end = start + block + (id < left ? 1 : 0);
+    core_has_leftovers = (dim_N % 2) & (id == (dim_N / 2) % NUM_CORES);
+    mat_a = &mat[row_a * dim_N];
+    mat_b = &mat[row_b * dim_N];
 
     UNROLL_VEC(2)
-    for (int n = start; n < end; n++) {
-        tmp = mat[row_a * dim_N + n];
-        mat[row_a * dim_N + n] = mat[row_b * dim_N + n];
-        mat[row_b * dim_N + n] = tmp;
+    for (i = 2 * id; (i + 1) < dim_N; i += 2 * NUM_CORES) {
+        int idx1, idx2;
+        play_fmt_t a1, a2;
+        play_fmt_t b1, b2;
+
+        idx1 = i;
+        idx2 = i + 1;
+        a1 = mat_a[idx1];
+        b1 = mat_b[idx1];
+        a2 = mat_a[idx2];
+        b2 = mat_b[idx2];
+
+        mat_a[idx1] = b1;
+        mat_b[idx1] = a1;
+        mat_a[idx2] = b2;
+        mat_b[idx2] = a2;
+    }
+
+    if (core_has_leftovers) {
+        tmp = mat_a[dim_N - 1];
+        mat_a[dim_N - 1] = mat_b[dim_N - 1];
+        mat_b[dim_N - 1] = tmp;
     }
 
 #if NUM_CORES > 1

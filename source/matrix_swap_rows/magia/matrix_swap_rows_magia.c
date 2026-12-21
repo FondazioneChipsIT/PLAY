@@ -10,7 +10,7 @@
 
 #include "matrix_swap_rows_params.h"
 
-static void fill_task_params(volatile matrix_swap_rows_params_t *params, float *mat, const int row_a, const int row_b, const int dim_N)
+static void fill_task_params(volatile matrix_swap_rows_params_t *params, play_fmt_t *mat, const int row_a, const int row_b, const int dim_N)
 {
     params->mat = mat;
     params->row_a = row_a;
@@ -46,7 +46,7 @@ static int offload_task_to_spatz(volatile matrix_swap_rows_params_t *params)
 
 #endif  /* CLUSTER */
 
-int matrix_swap_rows_impl(float *mat, const int row_a, const int row_b, const int dim_N)
+int matrix_swap_rows_impl(play_fmt_t *mat, const int row_a, const int row_b, const int dim_N)
 {
     volatile matrix_swap_rows_params_t params;
     int ret;
