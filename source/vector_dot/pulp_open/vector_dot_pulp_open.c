@@ -5,88 +5,68 @@
 
 #ifdef CLUSTER
 
-PI_L1 float ZERO_f = 0.0f;
 PI_L1 float local_dot[NUM_CORES];
 
 #ifdef PLAY_PACKED
 
 static int vector_dot_pulp_open_cluster(const play_fmt_t * restrict src_a, const play_fmt_t * restrict src_b, play_fmt_t * restrict dst, const int len)
 {
-    const play_fmt_packed_t *a2;
-    const play_fmt_packed_t *b2;
-    play_fmt_packed_t dot2_1;
-    play_fmt_packed_t dot2_2;
-    float dot_tmp;
-    int tot_ops;
-    int block;
-    int start;
-    int left;
-    int end;
+    const play_fmt_packed_t * restrict src_a_packed;
+    const play_fmt_packed_t * restrict src_b_packed;
+    play_fmt_packed_t dot_tmp1_packed;
+    play_fmt_packed_t dot_tmp2_packed;
+    int core_has_leftovers;
+    float dot_tmp1;
+    float dot_tmp2;
+    int num_pairs;
     int id;
-    int op;
     int i;
 
     id = pi_core_id();
-    block = len / NUM_CORES;
-    left = len % NUM_CORES;
-    start = id * block + (id < left ? id : left);
-    end = start + block + (id < left ? 1 : 0);
+    num_pairs = len / 2;
+    core_has_leftovers = (len % 4) & (id == (len / 4) % NUM_CORES);
+    src_a_packed = (const play_fmt_packed_t *) src_a;
+    src_b_packed = (const play_fmt_packed_t *) src_b;
+    dot_tmp1_packed[0] = 0;
+    dot_tmp1_packed[1] = 0;
+    dot_tmp2_packed[0] = 0;
+    dot_tmp2_packed[1] = 0;
+    dot_tmp1 = 0;
 
-    dot2_1[0] = 0;
-    dot2_1[1] = 0;
-    dot2_2[0] = 0;
-    dot2_2[1] = 0;
-    dot_tmp = 0;
+    for (i = 2 * id; (i + 1) < num_pairs; i += 2 * NUM_CORES) {
+        int idx1, idx2;
+        play_fmt_packed_t a1, a2;
+        play_fmt_packed_t b1, b2;
 
-    i = start;
-    if ((i & 1) && (i < end)) {
-        dot_tmp += src_a[i] * src_b[i];
-        i++;
+        idx1 = i;
+        idx2 = i + 1;
+        a1 = src_a_packed[idx1];
+        b1 = src_b_packed[idx1];
+        a2 = src_a_packed[idx2];
+        b2 = src_b_packed[idx2];
+
+        dot_tmp1_packed += a1 * b1;
+        dot_tmp2_packed += a2 * b2;
     }
 
-    a2 = (const play_fmt_packed_t *) &src_a[i];
-    b2 = (const play_fmt_packed_t *) &src_b[i];
-    tot_ops = (end - i) / 4;
-    op = 0;
+    if (core_has_leftovers)
+        for (i = len - (len % 4); i < len; i++)
+            dot_tmp1 += src_a[i] * src_b[i];
 
-    if (tot_ops > 0) {
-        do {
-            play_fmt_packed_t a1, a3;
-            play_fmt_packed_t b1, b3;
-
-            a1 = a2[0];
-            b1 = b2[0];
-            a3 = a2[1];
-            b3 = b2[1];
-
-            dot2_1 += a1 * b1;
-            dot2_2 += a3 * b3;
-
-            a2 += 2;
-            b2 += 2;
-            op++;
-        } while (op < tot_ops);
-        i += 4 * tot_ops;
-    }
-
-    for (; i < end; i++)
-        dot_tmp += src_a[i] * src_b[i];
-
-    dot2_1 += dot2_2;
-    local_dot[id] = dot_tmp + dot2_1[0] + dot2_1[1];
+    dot_tmp1_packed += dot_tmp2_packed;
+    dot_tmp2 = dot_tmp1_packed[0] + dot_tmp1_packed[1];
+    local_dot[id] = dot_tmp1 + dot_tmp2;
 
 #if NUM_CORES > 1
     pi_cl_team_barrier();
 #endif
 
-    if (id != 0)
-        goto exit;
-
-    *dst = ZERO_f;
-    for (i = 0; i < NUM_CORES; i++)
-        *dst += local_dot[i];
-
-exit:
+    if (id == 0) {
+        dot_tmp1 = 0;
+        for (i = 0; i < NUM_CORES; i++)
+            dot_tmp1 += local_dot[i];
+        *dst = dot_tmp1;
+    }
 
 #if NUM_CORES > 1
     pi_cl_team_barrier();
@@ -99,12 +79,14 @@ exit:
 
 static int vector_dot_pulp_open_cluster(const play_fmt_t * restrict src_a, const play_fmt_t * restrict src_b, play_fmt_t * restrict dst, const int len)
 {
+    int core_has_leftovers;
     float dot_tmp1;
     float dot_tmp2;
     int id;
     int i;
 
     id = pi_core_id();
+    core_has_leftovers = (len % 2) & (id == (len / 2) % NUM_CORES);
     dot_tmp1 = 0;
     dot_tmp2 = 0;
 
@@ -125,25 +107,21 @@ static int vector_dot_pulp_open_cluster(const play_fmt_t * restrict src_a, const
         dot_tmp2 += a2 * b2;
     }
 
-    if ((len % 2) && (id == (len / 2) % NUM_CORES))
+    if (core_has_leftovers)
         dot_tmp1 += src_a[len - 1] * src_b[len - 1];
 
-    /* Only master core computes final dot prod */
     local_dot[id] = dot_tmp1 + dot_tmp2;
 
 #if NUM_CORES > 1
     pi_cl_team_barrier();
 #endif
 
-    if (id != 0)
-        goto exit;
-
-    dot_tmp1 = ZERO_f;
-    for (i = 0; i < NUM_CORES; i++)
-        dot_tmp1 += local_dot[i];
-    *dst = dot_tmp1;
-
-exit:
+    if (id == 0) {
+        dot_tmp1 = 0;
+        for (i = 0; i < NUM_CORES; i++)
+            dot_tmp1 += local_dot[i];
+        *dst = dot_tmp1;
+    }
 
 #if NUM_CORES > 1
     pi_cl_team_barrier();
@@ -156,13 +134,14 @@ exit:
 
 #else   /* CLUSTER */
 
-float ZERO_f = 0.0f;
-
 static int vector_dot_pulp_open_fc(const play_fmt_t * restrict src_a, const play_fmt_t * restrict src_b, play_fmt_t * restrict dst, const int len)
 {
-    *dst = ZERO_f;
+    float dot_tmp;
+
+    dot_tmp = 0;
     for (int i = 0; i < len; i++)
-        *dst += src_a[i] * src_b[i];
+        dot_tmp += src_a[i] * src_b[i];
+    *dst = dot_tmp;
 
     return 0;
 }

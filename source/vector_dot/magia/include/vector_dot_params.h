@@ -1,13 +1,15 @@
 #ifndef VECTOR_DOT_PARAMS_H_
 #define VECTOR_DOT_PARAMS_H_
 
+#include "play.h"
+
 typedef struct {
-    const float *src_a;         /* Tile's first operand shard      */
-    const float *src_b;         /* Tile's second operand shard     */
-    float *dst;                 /* Tile's shard dot product        */
+    const play_fmt_t *src_a;    /* Tile's first operand shard      */
+    const play_fmt_t *src_b;    /* Tile's second operand shard     */
+    play_fmt_t *dst;            /* Tile's shard dot product        */
     int len;                    /* Tile's shard len                */
 #ifdef  CLUSTER
-    float partial[NUM_CORES];   /* Per-core partial dot products   */
+    float local_dot[NUM_CORES]; /* Per-core partial dot products   */
 #endif  /* CLUSTER */
 } vector_dot_params_t;
 

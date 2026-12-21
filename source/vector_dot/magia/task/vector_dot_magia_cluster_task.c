@@ -1,26 +1,21 @@
 #include "tile.h"
 
+#include "play.h"
+
 #include "vector_dot_params.h"
 
 static void vector_dot_magia_cluster(void *arg)
 {
     volatile vector_dot_params_t *params;
-    const float *src_a;
-    const float *src_b;
-    float *dst;
-    int len;
-
+    const play_fmt_t * restrict src_a;
+    const play_fmt_t * restrict src_b;
+    volatile float *local_dot;
+    play_fmt_t * restrict dst;
+    int core_has_leftovers;
     float dot_tmp1;
     float dot_tmp2;
-    float dot;
-    int rem_ops;
-    int tot_ops;
-    int block;
-    int start;
-    int left;
-    int end;
+    int len;
     int id;
-    int op;
     int i;
 
     params = arg;
@@ -28,20 +23,15 @@ static void vector_dot_magia_cluster(void *arg)
     src_b = params->src_b;
     dst = params->dst;
     len = params->len;
+    local_dot = params->local_dot;
 
     id = cl_core_id();
-    block = len / NUM_CORES;
-    left = len % NUM_CORES;
-    start = id * block + (id < left ? id : left);
-    end = start + block + (id < left ? 1 : 0);
-    tot_ops = (end - start) / 2;
-    rem_ops = tot_ops % 2;
+    core_has_leftovers = (len % 2) & (id == (len / 2) % NUM_CORES);
     dot_tmp1 = 0;
     dot_tmp2 = 0;
-    i = start;
-    op = 0;
 
-    do {
+    UNROLL_VEC(2)
+    for (i = 2 * id; (i + 1) < len; i += 2 * NUM_CORES) {
         int idx1, idx2;
         float a1, a2;
         float b1, b2;
@@ -55,25 +45,22 @@ static void vector_dot_magia_cluster(void *arg)
 
         dot_tmp1 += a1 * b1;
         dot_tmp2 += a2 * b2;
-        i += 2;
-        op++;
-    } while (op < tot_ops);
+    }
 
-    if (rem_ops)
-        dot_tmp1 += src_a[end - 1] * src_b[end - 1];
+    if (core_has_leftovers)
+        dot_tmp1 += src_a[len - 1] * src_b[len - 1];
 
-    /* Only master core computes final dot prod */
-    params->partial[id] = dot_tmp1 + dot_tmp2;
+    local_dot[id] = dot_tmp1 + dot_tmp2;
 
 #if NUM_CORES > 1
     cl_eu_team_barrier();
 #endif
 
     if (id == 0) {
-        dot = 0;
+        dot_tmp1 = 0;
         for (i = 0; i < NUM_CORES; i++)
-            dot += params->partial[i];
-        *dst = dot;
+            dot_tmp1 += local_dot[i];
+        *dst = dot_tmp1;
     }
 
 #if NUM_CORES > 1
