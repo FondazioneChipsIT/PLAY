@@ -9,8 +9,8 @@
 
 int matrix_memcpy_pulp_open_cluster(const play_fmt_t * restrict src, play_fmt_t * restrict dst, const int dim_M, const int dim_N)
 {
-    const play_fmt_v2_t *s2;
-    play_fmt_v2_t *d2;
+    const play_fmt_packed_t *s2;
+    play_fmt_packed_t *d2;
     int row_start;
     int row_end;
     int block;
@@ -31,12 +31,12 @@ int matrix_memcpy_pulp_open_cluster(const play_fmt_t * restrict src, play_fmt_t 
         i++;
     }
 
-    s2 = (const play_fmt_v2_t *) &src[i];
-    d2 = (play_fmt_v2_t *) &dst[i];
+    s2 = (const play_fmt_packed_t *) &src[i];
+    d2 = (play_fmt_packed_t *) &dst[i];
     pairs = (row_end * dim_N - i) / 2;
 
     for (j = 0; (j + 1) < pairs; j += 2) {
-        play_fmt_v2_t s1, s3;
+        play_fmt_packed_t s1, s3;
 
         s1 = s2[j];
         s3 = s2[j + 1];

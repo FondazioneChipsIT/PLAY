@@ -9,9 +9,9 @@
 
 static int vector_sub_pulp_open_cluster(const play_fmt_t * restrict src_a, const play_fmt_t * restrict src_b, play_fmt_t * restrict dst, const int len)
 {
-    const play_fmt_v2_t *a2;
-    const play_fmt_v2_t *b2;
-    play_fmt_v2_t *d2;
+    const play_fmt_packed_t *a2;
+    const play_fmt_packed_t *b2;
+    play_fmt_packed_t *d2;
     int tot_ops;
     int block;
     int start;
@@ -33,16 +33,16 @@ static int vector_sub_pulp_open_cluster(const play_fmt_t * restrict src_a, const
         i++;
     }
 
-    a2 = (const play_fmt_v2_t *) &src_a[i];
-    b2 = (const play_fmt_v2_t *) &src_b[i];
-    d2 = (play_fmt_v2_t *) &dst[i];
+    a2 = (const play_fmt_packed_t *) &src_a[i];
+    b2 = (const play_fmt_packed_t *) &src_b[i];
+    d2 = (play_fmt_packed_t *) &dst[i];
     tot_ops = (end - i) / 4;
     op = 0;
 
     if (tot_ops > 0) {
         do {
-            play_fmt_v2_t a1, a3;
-            play_fmt_v2_t b1, b3;
+            play_fmt_packed_t a1, a3;
+            play_fmt_packed_t b1, b3;
 
             a1 = a2[0];
             b1 = b2[0];

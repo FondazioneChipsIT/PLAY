@@ -40,11 +40,11 @@ static inline void lsv_col(const play_fmt_t * restrict src, const play_fmt_t * r
 
 static int linalg_svd_lsv_pulp_open_cluster(const play_fmt_t * restrict src, play_fmt_t * restrict mat_V, play_fmt_t * restrict vec_S, play_fmt_t * restrict dst, const int dim_M, const int dim_N)
 {
-    play_fmt_v2_t sum2_1;
-    play_fmt_v2_t sum2_2;
-    play_fmt_v2_t x2_1;
-    play_fmt_v2_t x2_2;
-    play_fmt_v2_t s_inv2;
+    play_fmt_packed_t sum2_1;
+    play_fmt_packed_t sum2_2;
+    play_fmt_packed_t x2_1;
+    play_fmt_packed_t x2_2;
+    play_fmt_packed_t s_inv2;
     int k, m, n;
     int block;
     int start;
@@ -84,16 +84,16 @@ static int linalg_svd_lsv_pulp_open_cluster(const play_fmt_t * restrict src, pla
                 x2_2[0] = s[n + 1];
                 x2_2[1] = x2_2[0];
 
-                sum2_1 += x2_1 * *(const play_fmt_v2_t *) &v[0];
-                sum2_2 += x2_2 * *(const play_fmt_v2_t *) &v[dim_N];
+                sum2_1 += x2_1 * *(const play_fmt_packed_t *) &v[0];
+                sum2_2 += x2_2 * *(const play_fmt_packed_t *) &v[dim_N];
                 v += 2 * dim_N;
             }
             if (n < dim_N) {
                 x2_1[0] = s[n];
                 x2_1[1] = x2_1[0];
-                sum2_1 += x2_1 * *(const play_fmt_v2_t *) &v[0];
+                sum2_1 += x2_1 * *(const play_fmt_packed_t *) &v[0];
             }
-            *(play_fmt_v2_t *) &dst[m * dim_N + k] = (sum2_1 + sum2_2) * s_inv2;
+            *(play_fmt_packed_t *) &dst[m * dim_N + k] = (sum2_1 + sum2_2) * s_inv2;
         }
     }
 

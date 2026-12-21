@@ -12,10 +12,10 @@ PI_L1 float ONE_f = 1.0f;
 
 static int linalg_gemv_pulp_open_cluster(const play_fmt_t * restrict mat, const play_fmt_t * restrict vec_x, const play_fmt_t * restrict vec_y, const play_fmt_t alpha, const play_fmt_t beta, play_fmt_t * restrict dst, const int dim_M, const int dim_N)
 {
-    const play_fmt_v2_t *a2;
-    const play_fmt_v2_t *x2;
-    play_fmt_v2_t sum2_1;
-    play_fmt_v2_t sum2_2;
+    const play_fmt_packed_t *a2;
+    const play_fmt_packed_t *x2;
+    play_fmt_packed_t sum2_1;
+    play_fmt_packed_t sum2_2;
     play_fmt_t sum;
     int row_start;
     int row_end;
@@ -44,8 +44,8 @@ static int linalg_gemv_pulp_open_cluster(const play_fmt_t * restrict mat, const 
     tot_ops = dim_N / 4;
 
     for (m = row_start; m < row_end; m++) {
-        a2 = (const play_fmt_v2_t *) &mat[m * dim_N];
-        x2 = (const play_fmt_v2_t *) &vec_x[0];
+        a2 = (const play_fmt_packed_t *) &mat[m * dim_N];
+        x2 = (const play_fmt_packed_t *) &vec_x[0];
         sum2_1[0] = 0;
         sum2_1[1] = 0;
         sum2_2[0] = 0;

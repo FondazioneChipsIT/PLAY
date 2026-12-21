@@ -36,15 +36,15 @@ static int matrix_trans_pulp_open_cluster(const play_fmt_t * restrict src, play_
         d0 = &dst[n * dim_M];           /* dst[n][m] */
         d1 = &dst[(n + 1) * dim_M];     /* dst[n + 1][m] */
         for (m = 0; (m + 1) < dim_M; m += 2) {
-            play_fmt_v2_t r0, r1;
+            play_fmt_packed_t r0, r1;
 
-            r0 = *(const play_fmt_v2_t *) s0;
-            r1 = *(const play_fmt_v2_t *) s1;
+            r0 = *(const play_fmt_packed_t *) s0;
+            r1 = *(const play_fmt_packed_t *) s1;
             s0 += 2 * dim_N;
             s1 += 2 * dim_N;
 
-            *(play_fmt_v2_t *) &d0[m] = __VSHUFFLE2(r0, r1, 0, 2);
-            *(play_fmt_v2_t *) &d1[m] = __VSHUFFLE2(r0, r1, 1, 3);
+            *(play_fmt_packed_t *) &d0[m] = __VSHUFFLE2(r0, r1, 0, 2);
+            *(play_fmt_packed_t *) &d1[m] = __VSHUFFLE2(r0, r1, 1, 3);
         }
         if (m < dim_M) {
             d0[m] = s0[0];

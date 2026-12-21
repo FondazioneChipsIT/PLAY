@@ -9,9 +9,9 @@
 
 static int vector_offset_pulp_open_cluster(const play_fmt_t * restrict src, const play_fmt_t offset, play_fmt_t * restrict dst, const int len)
 {
-    const play_fmt_v2_t *s2;
-    play_fmt_v2_t *d2;
-    play_fmt_v2_t offset2;
+    const play_fmt_packed_t *s2;
+    play_fmt_packed_t *d2;
+    play_fmt_packed_t offset2;
     int tot_ops;
     int block;
     int start;
@@ -36,14 +36,14 @@ static int vector_offset_pulp_open_cluster(const play_fmt_t * restrict src, cons
         i++;
     }
 
-    s2 = (const play_fmt_v2_t *) &src[i];
-    d2 = (play_fmt_v2_t *) &dst[i];
+    s2 = (const play_fmt_packed_t *) &src[i];
+    d2 = (play_fmt_packed_t *) &dst[i];
     tot_ops = (end - i) / 4;
     op = 0;
 
     if (tot_ops > 0) {
         do {
-            play_fmt_v2_t x1, x2;
+            play_fmt_packed_t x1, x2;
 
             x1 = s2[0];
             x2 = s2[1];

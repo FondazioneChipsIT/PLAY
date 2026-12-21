@@ -9,8 +9,8 @@
 
 static int matrix_swap_rows_pulp_open_cluster(play_fmt_t * restrict mat, const int row_a, const int row_b, const int dim_N)
 {
-    play_fmt_v2_t *a2;
-    play_fmt_v2_t *b2;
+    play_fmt_packed_t *a2;
+    play_fmt_packed_t *b2;
     play_fmt_t tmp;
     int start;
     int block;
@@ -34,12 +34,12 @@ static int matrix_swap_rows_pulp_open_cluster(play_fmt_t * restrict mat, const i
         n++;
     }
 
-    a2 = (play_fmt_v2_t *) &mat[row_a * dim_N + n];
-    b2 = (play_fmt_v2_t *) &mat[row_b * dim_N + n];
+    a2 = (play_fmt_packed_t *) &mat[row_a * dim_N + n];
+    b2 = (play_fmt_packed_t *) &mat[row_b * dim_N + n];
     pairs = (end - n) / 2;
 
     for (int j = 0; j < pairs; j++) {
-        play_fmt_v2_t tmp2;
+        play_fmt_packed_t tmp2;
 
         tmp2 = a2[j];
         a2[j] = b2[j];

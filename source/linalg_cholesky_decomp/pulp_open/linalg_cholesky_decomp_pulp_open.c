@@ -24,11 +24,11 @@ PI_L1 float local_sum2[NUM_CORES];
 
 static int linalg_cholesky_decomp_pulp_open_cluster(const play_fmt_t * restrict src, play_fmt_t * restrict dst, const int dim)
 {
-    const play_fmt_v2_t *a2;
-    const play_fmt_v2_t *b2;
-    const play_fmt_v2_t *m2;
-    play_fmt_v2_t sum2_1;
-    play_fmt_v2_t sum2_2;
+    const play_fmt_packed_t *a2;
+    const play_fmt_packed_t *b2;
+    const play_fmt_packed_t *m2;
+    play_fmt_packed_t sum2_1;
+    play_fmt_packed_t sum2_2;
     play_fmt_t sum1;
     play_fmt_t sum2;
     int m, n, k, j;
@@ -66,7 +66,7 @@ static int linalg_cholesky_decomp_pulp_open_cluster(const play_fmt_t * restrict 
             n++;
         }
 
-        a2 = (const play_fmt_v2_t *) &dst[m * dim + n];
+        a2 = (const play_fmt_packed_t *) &dst[m * dim + n];
         tot_ops = (end - n) / 4;
         op = 0;
 
@@ -108,19 +108,19 @@ static int linalg_cholesky_decomp_pulp_open_cluster(const play_fmt_t * restrict 
         num_ops = (end - start) / 2;
         rem_ops = (end - start) % 2;
         pairs = m / 2;
-        m2 = (const play_fmt_v2_t *) &dst[m * dim];
+        m2 = (const play_fmt_packed_t *) &dst[m * dim];
         n = start;
 
         for (op = 0; op < num_ops; op++) {
-            a2 = (const play_fmt_v2_t *) &dst[n * dim];
-            b2 = (const play_fmt_v2_t *) &dst[(n + 1) * dim];
+            a2 = (const play_fmt_packed_t *) &dst[n * dim];
+            b2 = (const play_fmt_packed_t *) &dst[(n + 1) * dim];
             sum2_1[0] = 0;
             sum2_1[1] = 0;
             sum2_2[0] = 0;
             sum2_2[1] = 0;
 
             for (j = 0; j < pairs; j++) {
-                play_fmt_v2_t dm;
+                play_fmt_packed_t dm;
 
                 dm = m2[j];
                 sum2_1 += a2[j] * dm;
@@ -142,7 +142,7 @@ static int linalg_cholesky_decomp_pulp_open_cluster(const play_fmt_t * restrict 
         }
 
         if (rem_ops) {
-            a2 = (const play_fmt_v2_t *) &dst[(end - 1) * dim];
+            a2 = (const play_fmt_packed_t *) &dst[(end - 1) * dim];
             sum2_1[0] = 0;
             sum2_1[1] = 0;
 

@@ -9,10 +9,10 @@
 
 static int matrix_mul_trans_A_pulp_open_cluster(const play_fmt_t * restrict src_a, const play_fmt_t * restrict src_b, play_fmt_t * restrict dst, const int dim_M, const int dim_N, const int dim_P)
 {
-    play_fmt_v2_t sum2_1;
-    play_fmt_v2_t sum2_2;
-    play_fmt_v2_t a2_1;
-    play_fmt_v2_t a2_2;
+    play_fmt_packed_t sum2_1;
+    play_fmt_packed_t sum2_2;
+    play_fmt_packed_t a2_1;
+    play_fmt_packed_t a2_2;
     play_fmt_t sum1;
     play_fmt_t sum2;
     int start;
@@ -57,16 +57,16 @@ static int matrix_mul_trans_A_pulp_open_cluster(const play_fmt_t * restrict src_
                 a2_2[1] = a2_2[0];
                 a += 2 * dim_N;
 
-                sum2_1 += a2_1 * *(const play_fmt_v2_t *) &b[0];
-                sum2_2 += a2_2 * *(const play_fmt_v2_t *) &b[dim_P];
+                sum2_1 += a2_1 * *(const play_fmt_packed_t *) &b[0];
+                sum2_2 += a2_2 * *(const play_fmt_packed_t *) &b[dim_P];
                 b += 2 * dim_P;
             }
             if (m < dim_M) {
                 a2_1[0] = a[0];
                 a2_1[1] = a2_1[0];
-                sum2_1 += a2_1 * *(const play_fmt_v2_t *) &b[0];
+                sum2_1 += a2_1 * *(const play_fmt_packed_t *) &b[0];
             }
-            *(play_fmt_v2_t *) &dst[n * dim_P + p] = sum2_1 + sum2_2;
+            *(play_fmt_packed_t *) &dst[n * dim_P + p] = sum2_1 + sum2_2;
         }
     }
 

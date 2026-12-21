@@ -13,8 +13,8 @@ PI_L1 play_fmt_t local_min[NUM_CORES];
 
 static int vector_min_pulp_open_cluster(const play_fmt_t * restrict src, play_fmt_t * restrict min, const int len)
 {
-    const play_fmt_v2_t *src2;
-    play_fmt_v2_t min2;
+    const play_fmt_packed_t *src2;
+    play_fmt_packed_t min2;
     play_fmt_t min_tmp;
     int block;
     int start;
@@ -36,10 +36,10 @@ static int vector_min_pulp_open_cluster(const play_fmt_t * restrict src, play_fm
 
     min2[0] = min_tmp;
     min2[1] = min_tmp;
-    src2 = (const play_fmt_v2_t *) &src[i];
+    src2 = (const play_fmt_packed_t *) &src[i];
 
     for (; (i + 3) < end; i += 4) {
-        play_fmt_v2_t src_a, src_b;
+        play_fmt_packed_t src_a, src_b;
 
         src_a = src2[0];
         src_b = src2[1];

@@ -9,8 +9,8 @@
 
 static int matrix_set_all_pulp_open_cluster(play_fmt_t * restrict mat, const play_fmt_t val, const int dim_M, const int dim_N)
 {
-    play_fmt_v2_t *m2;
-    play_fmt_v2_t val2;
+    play_fmt_packed_t *m2;
+    play_fmt_packed_t val2;
     int row_start;
     int row_end;
     int block;
@@ -34,7 +34,7 @@ static int matrix_set_all_pulp_open_cluster(play_fmt_t * restrict mat, const pla
         i++;
     }
 
-    m2 = (play_fmt_v2_t *) &mat[i];
+    m2 = (play_fmt_packed_t *) &mat[i];
     pairs = (row_end * dim_N - i) / 2;
 
     /* CV32E40P hardware loops need at least three instructions: unrolled by 2, the two packed stores

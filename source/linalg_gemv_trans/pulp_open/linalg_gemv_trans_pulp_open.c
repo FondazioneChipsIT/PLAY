@@ -29,12 +29,12 @@ static inline void gemv_trans_col(const play_fmt_t * restrict mat, const play_fm
 
 static int linalg_gemv_trans_pulp_open_cluster(const play_fmt_t * restrict mat, const play_fmt_t * restrict vec_x, const play_fmt_t * restrict vec_y, const play_fmt_t alpha, const play_fmt_t beta, play_fmt_t * restrict dst, const int dim_M, const int dim_N)
 {
-    play_fmt_v2_t sum2_1;
-    play_fmt_v2_t sum2_2;
-    play_fmt_v2_t x2_1;
-    play_fmt_v2_t x2_2;
-    play_fmt_v2_t alpha2;
-    play_fmt_v2_t beta2;
+    play_fmt_packed_t sum2_1;
+    play_fmt_packed_t sum2_2;
+    play_fmt_packed_t x2_1;
+    play_fmt_packed_t x2_2;
+    play_fmt_packed_t alpha2;
+    play_fmt_packed_t beta2;
     int row_start;
     int row_end;
     int block;
@@ -83,16 +83,16 @@ static int linalg_gemv_trans_pulp_open_cluster(const play_fmt_t * restrict mat, 
             x2_2[0] = vec_x[m + 1];
             x2_2[1] = x2_2[0];
 
-            sum2_1 += x2_1 * *(const play_fmt_v2_t *) &a[0];
-            sum2_2 += x2_2 * *(const play_fmt_v2_t *) &a[dim_N];
+            sum2_1 += x2_1 * *(const play_fmt_packed_t *) &a[0];
+            sum2_2 += x2_2 * *(const play_fmt_packed_t *) &a[dim_N];
             a += 2 * dim_N;
         }
         if (m < dim_M) {
             x2_1[0] = vec_x[m];
             x2_1[1] = x2_1[0];
-            sum2_1 += x2_1 * *(const play_fmt_v2_t *) &a[0];
+            sum2_1 += x2_1 * *(const play_fmt_packed_t *) &a[0];
         }
-        *(play_fmt_v2_t *) &dst[n] = alpha2 * (sum2_1 + sum2_2) + beta2 * *(const play_fmt_v2_t *) &vec_y[n];
+        *(play_fmt_packed_t *) &dst[n] = alpha2 * (sum2_1 + sum2_2) + beta2 * *(const play_fmt_packed_t *) &vec_y[n];
     }
 
     if (n < row_end)

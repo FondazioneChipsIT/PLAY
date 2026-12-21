@@ -91,7 +91,7 @@ PI_L1 float p_inv;
 
 static int linalg_lu_decomp_pulp_open_cluster(play_fmt_t * restrict mat, int * restrict perm, const int dim_M, const int dim_N)
 {
-    play_fmt_v2_t factor2;
+    play_fmt_packed_t factor2;
     int dim_min;
     int id;
 
@@ -148,8 +148,8 @@ static int linalg_lu_decomp_pulp_open_cluster(play_fmt_t * restrict mat, int * r
         end = start + block + (id < left ? 1 : 0);
 
         for (int m = start; m < end; m++) {
-            const play_fmt_v2_t *k2;
-            play_fmt_v2_t *m2;
+            const play_fmt_packed_t *k2;
+            play_fmt_packed_t *m2;
             float factor;
             int pairs;
             int n;
@@ -165,8 +165,8 @@ static int linalg_lu_decomp_pulp_open_cluster(play_fmt_t * restrict mat, int * r
                 n++;
             }
 
-            m2 = (play_fmt_v2_t *) &mat[m * dim_N + n];
-            k2 = (const play_fmt_v2_t *) &mat[k * dim_N + n];
+            m2 = (play_fmt_packed_t *) &mat[m * dim_N + n];
+            k2 = (const play_fmt_packed_t *) &mat[k * dim_N + n];
             pairs = (dim_N - n) / 2;
             for (int j = 0; j < pairs; j++)
                 m2[j] -= factor2 * k2[j];

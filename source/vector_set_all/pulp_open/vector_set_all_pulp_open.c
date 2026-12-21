@@ -9,8 +9,8 @@
 
 static int vector_set_all_pulp_open_cluster(play_fmt_t * restrict vec, const play_fmt_t val, const int len)
 {
-    play_fmt_v2_t *vec2;
-    play_fmt_v2_t val2;
+    play_fmt_packed_t *vec2;
+    play_fmt_packed_t val2;
     int tot_ops;
     int block;
     int start;
@@ -35,7 +35,7 @@ static int vector_set_all_pulp_open_cluster(play_fmt_t * restrict vec, const pla
         i++;
     }
 
-    vec2 = (play_fmt_v2_t *) &vec[i];
+    vec2 = (play_fmt_packed_t *) &vec[i];
     tot_ops = (end - i) / 4;
     op = 0;
 

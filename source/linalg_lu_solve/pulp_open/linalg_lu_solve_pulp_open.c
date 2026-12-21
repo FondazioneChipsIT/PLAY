@@ -20,10 +20,10 @@ PI_L1 float local_sum[NUM_CORES];
 
 static inline play_fmt_t row_dot(const play_fmt_t * restrict row, const play_fmt_t * restrict vec, const int start, const int end)
 {
-    const play_fmt_v2_t *a2;
-    const play_fmt_v2_t *v2;
-    play_fmt_v2_t sum2_1;
-    play_fmt_v2_t sum2_2;
+    const play_fmt_packed_t *a2;
+    const play_fmt_packed_t *v2;
+    play_fmt_packed_t sum2_1;
+    play_fmt_packed_t sum2_2;
     play_fmt_t sum;
     int tot_ops;
     int op;
@@ -41,8 +41,8 @@ static inline play_fmt_t row_dot(const play_fmt_t * restrict row, const play_fmt
         k++;
     }
 
-    a2 = (const play_fmt_v2_t *) &row[k];
-    v2 = (const play_fmt_v2_t *) &vec[k];
+    a2 = (const play_fmt_packed_t *) &row[k];
+    v2 = (const play_fmt_packed_t *) &vec[k];
     tot_ops = (end - k) / 4;
     op = 0;
 

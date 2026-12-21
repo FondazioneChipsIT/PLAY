@@ -9,10 +9,10 @@
 
 static int matrix_mul_trans_B_pulp_open_cluster(const play_fmt_t * restrict src_a, const play_fmt_t * restrict src_b, play_fmt_t * restrict dst, const int dim_M, const int dim_N, const int dim_P)
 {
-    const play_fmt_v2_t *a2;
-    const play_fmt_v2_t *b2;
-    play_fmt_v2_t sum2_1;
-    play_fmt_v2_t sum2_2;
+    const play_fmt_packed_t *a2;
+    const play_fmt_packed_t *b2;
+    play_fmt_packed_t sum2_1;
+    play_fmt_packed_t sum2_2;
     play_fmt_t sum;
     int row_start;
     int row_end;
@@ -31,8 +31,8 @@ static int matrix_mul_trans_B_pulp_open_cluster(const play_fmt_t * restrict src_
 
     for (p = row_start; p < row_end; p++) {
         for (m = 0; m < dim_M; m++) {
-            a2 = (const play_fmt_v2_t *) &src_a[m * dim_N];
-            b2 = (const play_fmt_v2_t *) &src_b[p * dim_N];
+            a2 = (const play_fmt_packed_t *) &src_a[m * dim_N];
+            b2 = (const play_fmt_packed_t *) &src_b[p * dim_N];
             sum2_1[0] = 0;
             sum2_1[1] = 0;
             sum2_2[0] = 0;
