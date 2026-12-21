@@ -10,7 +10,7 @@
 
 #include "vector_set_all_params.h"
 
-static void fill_task_params(volatile vector_set_all_params_t *params, float *vec, const float val, const int len)
+static void fill_task_params(volatile vector_set_all_params_t *params, play_fmt_t *vec, const play_fmt_t val, const int len)
 {
     params->vec = vec;
     params->val = val;
@@ -45,7 +45,7 @@ static int offload_task_to_spatz(volatile vector_set_all_params_t *params)
 
 #endif  /* CLUSTER */
 
-int vector_set_all_impl(float *vec, const float val, const int len)
+int vector_set_all_impl(play_fmt_t *vec, const play_fmt_t val, const int len)
 {
     volatile vector_set_all_params_t params;
     int ret;

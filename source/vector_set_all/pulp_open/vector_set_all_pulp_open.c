@@ -3,58 +3,41 @@
 
 #include "pmsis.h"
 
-#ifdef  CLUSTER
+#if CLUSTER
 
 #ifdef PLAY_PACKED
 
 static int vector_set_all_pulp_open_cluster(play_fmt_t * restrict vec, const play_fmt_t val, const int len)
 {
-    play_fmt_packed_t *vec2;
-    play_fmt_packed_t val2;
-    int tot_ops;
-    int block;
-    int start;
-    int left;
-    int end;
+    play_fmt_packed_t * restrict vec_packed;
+    play_fmt_packed_t val_packed;
+    int core_has_leftovers;
+    int num_pairs;
     int id;
-    int op;
     int i;
 
     id = pi_core_id();
-    block = len / NUM_CORES;
-    left = len % NUM_CORES;
-    start = id * block + (id < left ? id : left);
-    end = start + block + (id < left ? 1 : 0);
+    num_pairs = len / 2;
+    core_has_leftovers = (len % 4) & (id == (len / 4) % NUM_CORES);
+    vec_packed = (play_fmt_packed_t *) vec;
+    val_packed[0] = val;
+    val_packed[1] = val;
 
-    val2[0] = val;
-    val2[1] = val;
+    /* CV32E40P hardware loops need at least three instructions: unrolled by 2, the two packed stores
+     * become four and need no nop. gcc 7 ignores the pragma, so the gcc code is unchanged. */
+    UNROLL(2)
+    for (i = 2 * id; (i + 1) < num_pairs; i += 2 * NUM_CORES) {
+        int idx1, idx2;
 
-    i = start;
-    if ((i & 1) && (i < end)) {
-        vec[i] = val;
-        i++;
+        idx1 = i;
+        idx2 = i + 1;
+        vec_packed[idx1] = val_packed;
+        vec_packed[idx2] = val_packed;
     }
 
-    vec2 = (play_fmt_packed_t *) &vec[i];
-    tot_ops = (end - i) / 4;
-    op = 0;
-
-    if (tot_ops > 0) {
-        /* CV32E40P hardware loops need at least three instructions: unrolled by 2, the two packed stores
-         * become four and need no nop. gcc 7 ignores the pragma, so the gcc code is unchanged. */
-        UNROLL(2)
-        do {
-            vec2[0] = val2;
-            vec2[1] = val2;
-
-            vec2 += 2;
-            op++;
-        } while (op < tot_ops);
-        i += 4 * tot_ops;
-    }
-
-    for (; i < end; i++)
-        vec[i] = val;
+    if (core_has_leftovers)
+        for (i = len - (len % 4); i < len; i++)
+            vec[i] = val;
 
 #if NUM_CORES > 1
     pi_cl_team_barrier();
@@ -67,10 +50,12 @@ static int vector_set_all_pulp_open_cluster(play_fmt_t * restrict vec, const pla
 
 static int vector_set_all_pulp_open_cluster(play_fmt_t * restrict vec, const play_fmt_t val, const int len)
 {
+    int core_has_leftovers;
     int id;
     int i;
 
     id = pi_core_id();
+    core_has_leftovers = (len % 2) & (id == (len / 2) % NUM_CORES);
 
     UNROLL_VEC(2)
     for (i = 2 * id; (i + 1) < len; i += 2 * NUM_CORES) {
@@ -78,12 +63,11 @@ static int vector_set_all_pulp_open_cluster(play_fmt_t * restrict vec, const pla
 
         idx1 = i;
         idx2 = i + 1;
-
         vec[idx1] = val;
         vec[idx2] = val;
     }
 
-    if ((len % 2) && (id == (len / 2) % NUM_CORES))
+    if (core_has_leftovers)
         vec[len - 1] = val;
 
 #if NUM_CORES > 1
