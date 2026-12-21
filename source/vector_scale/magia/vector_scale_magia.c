@@ -10,7 +10,7 @@
 
 #include "vector_scale_params.h"
 
-static void fill_task_params(volatile vector_scale_params_t *params, const float *src, const float val, float *dst, const int len)
+static void fill_task_params(volatile vector_scale_params_t *params, const play_fmt_t *src, const play_fmt_t val, play_fmt_t *dst, const int len)
 {
     params->src = src;
     params->val = val;
@@ -46,7 +46,7 @@ static int offload_task_to_spatz(volatile vector_scale_params_t *params)
 
 #endif  /* CLUSTER */
 
-int vector_scale_impl(const float *src, const float val, float *dst, const int len)
+int vector_scale_impl(const play_fmt_t *src, const play_fmt_t val, play_fmt_t *dst, const int len)
 {
     volatile vector_scale_params_t params;
     int ret;
