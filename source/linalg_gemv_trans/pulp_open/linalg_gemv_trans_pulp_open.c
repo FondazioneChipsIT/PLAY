@@ -5,9 +5,6 @@
 
 #ifdef  CLUSTER
 
-PI_L1 float ZERO_f = 0.0f;
-PI_L1 float ONE_f = 1.0f;
-
 #ifdef PLAY_PACKED
 
 static inline void gemv_trans_col(const play_fmt_t * restrict mat, const play_fmt_t * restrict vec_x, const play_fmt_t * restrict vec_y, const play_fmt_t alpha, const play_fmt_t beta, play_fmt_t * restrict dst, const int n, const int dim_M, const int dim_N)
@@ -24,28 +21,31 @@ static inline void gemv_trans_col(const play_fmt_t * restrict mat, const play_fm
     }
     if (m < dim_M)
         sum1 += mat[m * dim_N + n] * vec_x[m];
+
     dst[n] = alpha * (sum1 + sum2) + beta * vec_y[n];
 }
 
 static int linalg_gemv_trans_pulp_open_cluster(const play_fmt_t * restrict mat, const play_fmt_t * restrict vec_x, const play_fmt_t * restrict vec_y, const play_fmt_t alpha, const play_fmt_t beta, play_fmt_t * restrict dst, const int dim_M, const int dim_N)
 {
-    play_fmt_packed_t sum2_1;
-    play_fmt_packed_t sum2_2;
-    play_fmt_packed_t x2_1;
-    play_fmt_packed_t x2_2;
-    play_fmt_packed_t alpha2;
-    play_fmt_packed_t beta2;
-    int row_start;
-    int row_end;
+    play_fmt_packed_t alpha_packed;
+    play_fmt_packed_t beta_packed;
+    play_fmt_packed_t sum_packed1;
+    play_fmt_packed_t sum_packed2;
+    play_fmt_packed_t x_packed1;
+    play_fmt_packed_t x_packed2;
+    int core_has_leftovers;
+    int pair_start;
+    int col_pairs;
+    int pair_end;
     int block;
     int left;
     int id;
-    int m, n;
+    int m, n, j;
 
-    if (alpha == ZERO_f) {
-        if (beta == ZERO_f)
-            vector_set_all(dst, ZERO_f, dim_N);
-        else if (beta == ONE_f)
+    if (alpha == 0) {
+        if (beta == 0)
+            vector_set_all(dst, 0, dim_N);
+        else if (beta == 1)
             vector_memcpy(vec_y, dst, dim_N);
         else
             vector_scale(vec_y, beta, dst, dim_N);
@@ -53,50 +53,47 @@ static int linalg_gemv_trans_pulp_open_cluster(const play_fmt_t * restrict mat, 
     }
 
     id = pi_core_id();
-    block = dim_N / NUM_CORES;
-    left = dim_N % NUM_CORES;
-    row_start = id * block + (id < left ? id : left);
-    row_end = row_start + block + (id < left ? 1 : 0);
+    col_pairs = dim_N / 2;
+    block = col_pairs / NUM_CORES;
+    left = col_pairs % NUM_CORES;
+    pair_start = id * block + (id < left ? id : left);
+    pair_end = pair_start + block + (id < left ? 1 : 0);
+    core_has_leftovers = (dim_N % 2) & (id == col_pairs % NUM_CORES);
+    alpha_packed[0] = alpha;
+    alpha_packed[1] = alpha;
+    beta_packed[0] = beta;
+    beta_packed[1] = beta;
 
-    alpha2[0] = alpha;
-    alpha2[1] = alpha;
-    beta2[0] = beta;
-    beta2[1] = beta;
+    for (j = pair_start; j < pair_end; j++) {
+        const play_fmt_t *mat0;
 
-    n = row_start;
-    if ((n & 1) && (n < row_end)) {
-        gemv_trans_col(mat, vec_x, vec_y, alpha, beta, dst, n, dim_M, dim_N);
-        n++;
-    }
-
-    for (; (n + 1) < row_end; n += 2) {
-        const play_fmt_t *a;
-
-        a = &mat[n];
-        sum2_1[0] = 0;
-        sum2_1[1] = 0;
-        sum2_2[0] = 0;
-        sum2_2[1] = 0;
+        n = 2 * j;
+        mat0 = &mat[n];     /* mat[m][n], mat[m][n + 1] */
+        sum_packed1[0] = 0;
+        sum_packed1[1] = 0;
+        sum_packed2[0] = 0;
+        sum_packed2[1] = 0;
         for (m = 0; (m + 1) < dim_M; m += 2) {
-            x2_1[0] = vec_x[m];
-            x2_1[1] = x2_1[0];
-            x2_2[0] = vec_x[m + 1];
-            x2_2[1] = x2_2[0];
+            x_packed1[0] = vec_x[m];
+            x_packed1[1] = x_packed1[0];
+            x_packed2[0] = vec_x[m + 1];
+            x_packed2[1] = x_packed2[0];
 
-            sum2_1 += x2_1 * *(const play_fmt_packed_t *) &a[0];
-            sum2_2 += x2_2 * *(const play_fmt_packed_t *) &a[dim_N];
-            a += 2 * dim_N;
+            sum_packed1 += x_packed1 * *(const play_fmt_packed_t *) &mat0[0];
+            sum_packed2 += x_packed2 * *(const play_fmt_packed_t *) &mat0[dim_N];
+            mat0 += 2 * dim_N;
         }
         if (m < dim_M) {
-            x2_1[0] = vec_x[m];
-            x2_1[1] = x2_1[0];
-            sum2_1 += x2_1 * *(const play_fmt_packed_t *) &a[0];
+            x_packed1[0] = vec_x[m];
+            x_packed1[1] = x_packed1[0];
+            sum_packed1 += x_packed1 * *(const play_fmt_packed_t *) &mat0[0];
         }
-        *(play_fmt_packed_t *) &dst[n] = alpha2 * (sum2_1 + sum2_2) + beta2 * *(const play_fmt_packed_t *) &vec_y[n];
+
+        *(play_fmt_packed_t *) &dst[n] = alpha_packed * (sum_packed1 + sum_packed2) + beta_packed * *(const play_fmt_packed_t *) &vec_y[n];
     }
 
-    if (n < row_end)
-        gemv_trans_col(mat, vec_x, vec_y, alpha, beta, dst, n, dim_M, dim_N);
+    if (core_has_leftovers)
+        gemv_trans_col(mat, vec_x, vec_y, alpha, beta, dst, dim_N - 1, dim_M, dim_N);
 
 #if NUM_CORES > 1
     pi_cl_team_barrier();
@@ -109,18 +106,18 @@ static int linalg_gemv_trans_pulp_open_cluster(const play_fmt_t * restrict mat, 
 
 static int linalg_gemv_trans_pulp_open_cluster(const play_fmt_t * restrict mat, const play_fmt_t * restrict vec_x, const play_fmt_t * restrict vec_y, const play_fmt_t alpha, const play_fmt_t beta, play_fmt_t * restrict dst, const int dim_M, const int dim_N)
 {
+    int cols_quad;
     int col_start;
     int col_end;
-    int cols_quad;
     int block;
     int left;
     int id;
     int m, n;
 
-    if (alpha == ZERO_f) {
-        if (beta == ZERO_f)
-            vector_set_all(dst, ZERO_f, dim_N);
-        else if (beta == ONE_f)
+    if (alpha == 0) {
+        if (beta == 0)
+            vector_set_all(dst, 0, dim_N);
+        else if (beta == 1)
             vector_memcpy(vec_y, dst, dim_N);
         else
             vector_scale(vec_y, beta, dst, dim_N);
@@ -132,60 +129,50 @@ static int linalg_gemv_trans_pulp_open_cluster(const play_fmt_t * restrict mat, 
     left = dim_N % NUM_CORES;
     col_start = id * block + (id < left ? id : left);
     col_end = col_start + block + (id < left ? 1 : 0);
-
-    if (dim_M < 2) {
-        for (n = col_start; n < col_end; n++)
-            dst[n] = alpha * (dim_M == 1 ? mat[n] * vec_x[0] : ZERO_f) + beta * vec_y[n];
-        goto exit;
-    }
-
-    /* four columns at a time */
     cols_quad = col_start + ((col_end - col_start) & ~3);
 
-    for (n = col_start; n < cols_quad; n += 4) {    /* columns n..n+3 of mat, dst[n]..dst[n+3] */
-        const play_fmt_t *c = mat + n;                   /* mat[0][n] */
-        float s0, s1, s2, s3;                       /* dst[n]..dst[n+3], before alpha and beta */
+    for (n = col_start; n < cols_quad; n += 4) {
+        const play_fmt_t *mat0;
+        float sum0, sum1;
+        float sum2, sum3;
 
-        s0 = 0;
-        s1 = 0;
-        s2 = 0;
-        s3 = 0;
-        m = 0;
-        do {
+        mat0 = &mat[n];
+        sum0 = 0;
+        sum1 = 0;
+        sum2 = 0;
+        sum3 = 0;
+        for (m = 0; m < dim_M; m++) {
             float x;
 
-            x = vec_x[m];                           /* vec_x[m], shared by the four columns */
-            s0 += c[m * dim_N] * x;                 /* mat[m][n] * vec_x[m] */
-            s1 += c[m * dim_N + 1] * x;             /* mat[m][n+1] * vec_x[m] */
-            s2 += c[m * dim_N + 2] * x;             /* mat[m][n+2] * vec_x[m] */
-            s3 += c[m * dim_N + 3] * x;             /* mat[m][n+3] * vec_x[m] */
-            m++;
-        } while (m < dim_M);
+            x = vec_x[m];
+            sum0 += mat0[m * dim_N] * x;
+            sum1 += mat0[m * dim_N + 1] * x;
+            sum2 += mat0[m * dim_N + 2] * x;
+            sum3 += mat0[m * dim_N + 3] * x;
+        }
 
-        dst[n] = alpha * s0 + beta * vec_y[n];
-        dst[n + 1] = alpha * s1 + beta * vec_y[n + 1];
-        dst[n + 2] = alpha * s2 + beta * vec_y[n + 2];
-        dst[n + 3] = alpha * s3 + beta * vec_y[n + 3];
+        dst[n] = alpha * sum0 + beta * vec_y[n];
+        dst[n + 1] = alpha * sum1 + beta * vec_y[n + 1];
+        dst[n + 2] = alpha * sum2 + beta * vec_y[n + 2];
+        dst[n + 3] = alpha * sum3 + beta * vec_y[n + 3];
     }
 
-    for (; n < col_end; n++) {
-        /* leftover columns, one at a time with two accumulators */
-        const play_fmt_t *c = mat + n;
-        float s0, s1;
+    for (; n < col_end; n++) {      /* leftover columns, one at a time with two accumulators */
+        const play_fmt_t *mat0;
+        float sum0, sum1;
 
-        s0 = 0;
-        s1 = 0;
-        for (m = 0; m + 1 < dim_M; m += 2) {
-            s0 += c[m * dim_N] * vec_x[m];
-            s1 += c[(m + 1) * dim_N] * vec_x[m + 1];
+        mat0 = &mat[n];
+        sum0 = 0;
+        sum1 = 0;
+        for (m = 0; (m + 1) < dim_M; m += 2) {
+            sum0 += mat0[m * dim_N] * vec_x[m];
+            sum1 += mat0[(m + 1) * dim_N] * vec_x[m + 1];
         }
         if (m < dim_M)
-            s0 += c[m * dim_N] * vec_x[m];
+            sum0 += mat0[m * dim_N] * vec_x[m];
 
-        dst[n] = alpha * (s0 + s1) + beta * vec_y[n];
+        dst[n] = alpha * (sum0 + sum1) + beta * vec_y[n];
     }
-
-exit:
 
 #if NUM_CORES > 1
     pi_cl_team_barrier();
@@ -198,17 +185,14 @@ exit:
 
 #else   /* CLUSTER */
 
-float ZERO_f = 0.0f;
-float ONE_f = 1.0f;
-
 static int linalg_gemv_trans_pulp_open_fc(const play_fmt_t * restrict mat, const play_fmt_t * restrict vec_x, const play_fmt_t * restrict vec_y, const play_fmt_t alpha, const play_fmt_t beta, play_fmt_t * restrict dst, const int dim_M, const int dim_N)
 {
     float sum;
 
-    if (alpha == ZERO_f) {
-        if (beta == ZERO_f)
-            vector_set_all(dst, ZERO_f, dim_N);
-        else if (beta == ONE_f)
+    if (alpha == 0) {
+        if (beta == 0)
+            vector_set_all(dst, 0, dim_N);
+        else if (beta == 1)
             vector_memcpy(vec_y, dst, dim_N);
         else
             vector_scale(vec_y, beta, dst, dim_N);
