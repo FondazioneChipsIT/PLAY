@@ -9,77 +9,79 @@
 
 static int matrix_mul_trans_A_pulp_open_cluster(const play_fmt_t * restrict src_a, const play_fmt_t * restrict src_b, play_fmt_t * restrict dst, const int dim_M, const int dim_N, const int dim_P)
 {
-    play_fmt_packed_t sum2_1;
-    play_fmt_packed_t sum2_2;
-    play_fmt_packed_t a2_1;
-    play_fmt_packed_t a2_2;
+    play_fmt_packed_t sum_packed1;
+    play_fmt_packed_t sum_packed2;
+    play_fmt_packed_t a_packed1;
+    play_fmt_packed_t a_packed2;
+    int core_has_leftovers;
     play_fmt_t sum1;
     play_fmt_t sum2;
-    int start;
+    int pair_start;
+    int col_pairs;
+    int pair_end;
     int block;
     int left;
-    int end;
     int id;
-    int m, n, p;
+    int m, n, p, j;
 
     id = pi_core_id();
-    block = dim_P / NUM_CORES;
-    left = dim_P % NUM_CORES;
-    start = id * block + (id < left ? id : left);
-    end = start + block + (id < left ? 1 : 0);
+    col_pairs = dim_P / 2;
+    block = col_pairs / NUM_CORES;
+    left = col_pairs % NUM_CORES;
+    pair_start = id * block + (id < left ? id : left);
+    pair_end = pair_start + block + (id < left ? 1 : 0);
+    core_has_leftovers = (dim_P % 2) & (id == col_pairs % NUM_CORES);
 
-    p = start;
-    if ((p & 1) && (p < end)) {
+    for (j = pair_start; j < pair_end; j++) {
+        p = 2 * j;
         for (n = 0; n < dim_N; n++) {
-            sum1 = 0;
-            for (m = 0; m < dim_M; m++)
-                sum1 += src_a[m * dim_N + n] * src_b[m * dim_P + p];
-            dst[n * dim_P + p] = sum1;
-        }
-        p++;
-    }
+            const play_fmt_t *src_a0;
+            const play_fmt_t *src_b0;
 
-    for (; (p + 1) < end; p += 2) {
-        for (n = 0; n < dim_N; n++) {
-            const play_fmt_t *a;
-            const play_fmt_t *b;
+            src_a0 = &src_a[n];     /* src_a[m][n]                  */
+            src_b0 = &src_b[p];     /* src_b[m][p], src_b[m][p + 1] */
+            sum_packed1[0] = 0;
+            sum_packed1[1] = 0;
+            sum_packed2[0] = 0;
+            sum_packed2[1] = 0;
 
-            a = &src_a[n];                  /* src_a[m][n] */
-            b = &src_b[p];                  /* src_b[m][p], src_b[m][p + 1] */
-            sum2_1[0] = 0;
-            sum2_1[1] = 0;
-            sum2_2[0] = 0;
-            sum2_2[1] = 0;
             for (m = 0; (m + 1) < dim_M; m += 2) {
-                a2_1[0] = a[0];
-                a2_1[1] = a2_1[0];
-                a2_2[0] = a[dim_N];
-                a2_2[1] = a2_2[0];
-                a += 2 * dim_N;
+                a_packed1[0] = src_a0[0];
+                a_packed1[1] = a_packed1[0];
+                a_packed2[0] = src_a0[dim_N];
+                a_packed2[1] = a_packed2[0];
+                src_a0 += 2 * dim_N;
 
-                sum2_1 += a2_1 * *(const play_fmt_packed_t *) &b[0];
-                sum2_2 += a2_2 * *(const play_fmt_packed_t *) &b[dim_P];
-                b += 2 * dim_P;
+                sum_packed1 += a_packed1 * *(const play_fmt_packed_t *) &src_b0[0];
+                sum_packed2 += a_packed2 * *(const play_fmt_packed_t *) &src_b0[dim_P];
+                src_b0 += 2 * dim_P;
             }
+
             if (m < dim_M) {
-                a2_1[0] = a[0];
-                a2_1[1] = a2_1[0];
-                sum2_1 += a2_1 * *(const play_fmt_packed_t *) &b[0];
+                a_packed1[0] = src_a0[0];
+                a_packed1[1] = a_packed1[0];
+                sum_packed1 += a_packed1 * *(const play_fmt_packed_t *) &src_b0[0];
             }
-            *(play_fmt_packed_t *) &dst[n * dim_P + p] = sum2_1 + sum2_2;
+
+            *(play_fmt_packed_t *) &dst[n * dim_P + p] = sum_packed1 + sum_packed2;
         }
     }
 
-    if (p < end) {
+    if (core_has_leftovers) {   /* odd dim_P: last column of B */
+        p = dim_P - 1;
+
         for (n = 0; n < dim_N; n++) {
             sum1 = 0;
             sum2 = 0;
+
             for (m = 0; (m + 1) < dim_M; m += 2) {
                 sum1 += src_a[m * dim_N + n] * src_b[m * dim_P + p];
                 sum2 += src_a[(m + 1) * dim_N + n] * src_b[(m + 1) * dim_P + p];
             }
+
             if (m < dim_M)
                 sum1 += src_a[m * dim_N + n] * src_b[m * dim_P + p];
+
             dst[n * dim_P + p] = sum1 + sum2;
         }
     }
@@ -96,125 +98,113 @@ static int matrix_mul_trans_A_pulp_open_cluster(const play_fmt_t * restrict src_
 static int matrix_mul_trans_A_pulp_open_cluster(const play_fmt_t * restrict src_a, const play_fmt_t * restrict src_b, play_fmt_t * restrict dst, const int dim_M, const int dim_N, const int dim_P)
 {
     int cols_pair;
-    int m, n, p;
-    int start;
+    int col_start;
+    int col_end;
     int block;
     int left;
-    int end;
     int id;
+    int m, n, p;
 
     id = pi_core_id();
     block = dim_P / NUM_CORES;
     left = dim_P % NUM_CORES;
-    start = id * block + (id < left ? id : left);
-    end = start + block + (id < left ? 1 : 0);
+    col_start = id * block + (id < left ? id : left);
+    col_end = col_start + block + (id < left ? 1 : 0);
+    cols_pair = col_start + ((col_end - col_start) & ~1);
 
-    if (dim_M < 1) {
-        for (p = start; p < end; p++)
-            for (n = 0; n < dim_N; n++)
-                dst[n * dim_P + p] = 0;
-        goto exit;
-    }
+    for (p = col_start; p < cols_pair; p += 2) {
+        const play_fmt_t *src_b0;
 
-    /* 2x2 blocks of dst: every step over m loads two elements of A (columns n, n+1)
-     * and two of B (columns p, p+1) and feeds four independent FMAs */
-    cols_pair = start + ((end - start) & ~1);
+        src_b0 = &src_b[p];
 
-    for (p = start; p < cols_pair; p += 2) {        /* columns p, p+1 of dst */
-        const play_fmt_t *b = src_b + p;                 /* B[0][p] */
+        for (n = 0; (n + 1) < dim_N; n += 2) {
+            const play_fmt_t *src_a0;
+            float sum00, sum01;
+            float sum10, sum11;
 
-        for (n = 0; n + 1 < dim_N; n += 2) {        /* rows n, n+1 of dst */
-            const play_fmt_t *a = src_a + n;             /* A[0][n] */
-            float s00, s01, s10, s11;               /* dst[n][p], dst[n][p+1], dst[n+1][p], dst[n+1][p+1] */
+            src_a0 = &src_a[n];
+            sum00 = 0;
+            sum01 = 0;
+            sum10 = 0;
+            sum11 = 0;
 
-            s00 = 0;
-            s01 = 0;
-            s10 = 0;
-            s11 = 0;
-            m = 0;
-            do {
+            for (m = 0; m < dim_M; m++) {
                 float a0, a1;
                 float b0, b1;
 
-                a0 = a[m * dim_N];                  /* A[m][n] */
-                a1 = a[m * dim_N + 1];              /* A[m][n+1] */
-                b0 = b[m * dim_P];                  /* B[m][p] */
-                b1 = b[m * dim_P + 1];              /* B[m][p+1] */
+                a0 = src_a0[m * dim_N];
+                a1 = src_a0[m * dim_N + 1];
+                b0 = src_b0[m * dim_P];
+                b1 = src_b0[m * dim_P + 1];
 
-                s00 += a0 * b0;                     /* dst[n][p] */
-                s01 += a0 * b1;                     /* dst[n][p+1] */
-                s10 += a1 * b0;                     /* dst[n+1][p] */
-                s11 += a1 * b1;                     /* dst[n+1][p+1] */
-                m++;
-            } while (m < dim_M);
+                sum00 += a0 * b0;
+                sum01 += a0 * b1;
+                sum10 += a1 * b0;
+                sum11 += a1 * b1;
+            }
 
-            dst[n * dim_P + p] = s00;
-            dst[n * dim_P + (p + 1)] = s01;
-            dst[(n + 1) * dim_P + p] = s10;
-            dst[(n + 1) * dim_P + (p + 1)] = s11;
+            dst[n * dim_P + p] = sum00;
+            dst[n * dim_P + (p + 1)] = sum01;
+            dst[(n + 1) * dim_P + p] = sum10;
+            dst[(n + 1) * dim_P + (p + 1)] = sum11;
         }
 
-        if (n < dim_N) {
-            /* odd dim_N: last column of A, 1x2 block */
-            const play_fmt_t *a = src_a + n;
-            float s0, s1;
+        if (n < dim_N) {    /* odd dim_N: last column of A, 1x2 block */
+            const play_fmt_t *src_a0;
+            float sum0, sum1;
 
-            s0 = 0;
-            s1 = 0;
-            m = 0;
-            do {
+            src_a0 = &src_a[n];
+            sum0 = 0;
+            sum1 = 0;
+
+            for (m = 0; m < dim_M; m++) {
                 float a0;
 
-                a0 = a[m * dim_N];
-                s0 += a0 * b[m * dim_P];
-                s1 += a0 * b[m * dim_P + 1];
-                m++;
-            } while (m < dim_M);
+                a0 = src_a0[m * dim_N];
+                sum0 += a0 * src_b0[m * dim_P];
+                sum1 += a0 * src_b0[m * dim_P + 1];
+            }
 
-            dst[n * dim_P + p] = s0;
-            dst[n * dim_P + (p + 1)] = s1;
+            dst[n * dim_P + p] = sum0;
+            dst[n * dim_P + (p + 1)] = sum1;
         }
     }
 
-    if (p < end) {
-        /* odd number of columns for this core: last column of B, 2x1 blocks then 1x1 */
-        const play_fmt_t *b = src_b + p;
+    if (p < col_end) {      /* odd number of columns for this core: last column of B, 2x1 blocks then 1x1 */
+        const play_fmt_t *src_b0;
 
-        for (n = 0; n + 1 < dim_N; n += 2) {
-            const play_fmt_t *a = src_a + n;
-            float s0, s1;
+        src_b0 = &src_b[p];
 
-            s0 = 0;
-            s1 = 0;
-            m = 0;
-            do {
+        for (n = 0; (n + 1) < dim_N; n += 2) {
+            const play_fmt_t *src_a0;
+            float sum0, sum1;
+
+            src_a0 = &src_a[n];
+            sum0 = 0;
+            sum1 = 0;
+
+            for (m = 0; m < dim_M; m++) {
                 float b0;
 
-                b0 = b[m * dim_P];
-                s0 += a[m * dim_N] * b0;
-                s1 += a[m * dim_N + 1] * b0;
-                m++;
-            } while (m < dim_M);
+                b0 = src_b0[m * dim_P];
+                sum0 += src_a0[m * dim_N] * b0;
+                sum1 += src_a0[m * dim_N + 1] * b0;
+            }
 
-            dst[n * dim_P + p] = s0;
-            dst[(n + 1) * dim_P + p] = s1;
+            dst[n * dim_P + p] = sum0;
+            dst[(n + 1) * dim_P + p] = sum1;
         }
 
         if (n < dim_N) {
-            float s0;
+            float sum0;
 
-            s0 = 0;
-            m = 0;
-            do {
-                s0 += src_a[m * dim_N + n] * b[m * dim_P];
-                m++;
-            } while (m < dim_M);
+            sum0 = 0;
+            for (m = 0; m < dim_M; m++)
+                sum0 += src_a[m * dim_N + n] * src_b0[m * dim_P];
 
-            dst[n * dim_P + p] = s0;
+            dst[n * dim_P + p] = sum0;
         }
     }
-
-exit:
 
 #if NUM_CORES > 1
     pi_cl_team_barrier();
