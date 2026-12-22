@@ -10,7 +10,7 @@
 
 #include "linalg_lu_decomp_params.h"
 
-static void fill_task_params(volatile linalg_lu_decomp_params_t *params, float *mat, int *perm, const int dim_M, const int dim_N)
+static void fill_task_params(volatile linalg_lu_decomp_params_t *params, play_fmt_t *mat, int *perm, const int dim_M, const int dim_N)
 {
     params->mat = mat;
     params->perm = perm;
@@ -49,7 +49,7 @@ static int offload_task_to_spatz(volatile linalg_lu_decomp_params_t *params)
 
 #endif  /* CLUSTER */
 
-int linalg_lu_decomp_impl(float *mat, int *perm, const int dim_M, const int dim_N)
+int linalg_lu_decomp_impl(play_fmt_t *mat, int *perm, const int dim_M, const int dim_N)
 {
     volatile linalg_lu_decomp_params_t params;
     int ret;
