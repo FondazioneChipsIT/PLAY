@@ -1,16 +1,18 @@
 #ifndef LINALG_LU_SOLVE_PARAMS_H_
 #define LINALG_LU_SOLVE_PARAMS_H_
 
+#include "play.h"
+
 typedef struct {
-    const float *mat;   /* Tile's LU matrix                   */
-    const float *vec;   /* Tile's right-hand side             */
-    const int *perm;    /* Tile's row permutation             */
-    float *result;      /* Tile's solution                    */
-    float *y;           /* Tile's scratch vector (dim_M)      */
-    int dim_M;          /* Matrix rows                        */
-    int dim_N;          /* Matrix columns                     */
+    const play_fmt_t *mat;      /* Tile's LU matrix                                    */
+    const play_fmt_t *vec;      /* Tile's right-hand side                              */
+    const int *perm;            /* Tile's row permutation                              */
+    play_fmt_t *result;         /* Tile's solution                                     */
+    play_fmt_t *y;              /* Tile's scratch vector (dim_M)                       */
+    int dim_M;                  /* Matrix rows                                         */
+    int dim_N;                  /* Matrix columns                                      */
 #ifdef  CLUSTER
-    float sum[NUM_CORES];   /* Per-core partial dot products  */
+    float local_sum[NUM_CORES]; /* Per-core partial dot products                       */
 #endif  /* CLUSTER */
 } linalg_lu_solve_params_t;
 

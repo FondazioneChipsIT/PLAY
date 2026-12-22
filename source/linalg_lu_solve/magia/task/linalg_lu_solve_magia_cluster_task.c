@@ -2,38 +2,32 @@
 
 #include "linalg_lu_solve_params.h"
 
-static inline void barrier()
-{
-#if NUM_CORES > 1
-    cl_eu_team_barrier();
-#endif
-}
-
 static void linalg_lu_solve_magia_cluster(void *arg)
 {
     volatile linalg_lu_solve_params_t *params;
-    const float *mat;
-    const float *vec;
+    volatile float *local_sum;
+    const play_fmt_t *mat;
+    const play_fmt_t *vec;
     const int *perm;
-    float *result;
-    float *y;
+    play_fmt_t *result;
+    play_fmt_t *y;
     int dim_M;
     int dim_N;
 
-    float local_sum;
-    int perm_idx;
-    int tot_ops;
+    const play_fmt_t *mat_m;
+    int num_ops;
     int rem_ops;
     float sum;
-    int start;
     int block;
+    int start;
     int left;
     int end;
     int id;
     int op;
-    int k;
+    int m, k, i;
 
     params = arg;
+    local_sum = params->local_sum;
     mat = params->mat;
     vec = params->vec;
     perm = params->perm;
@@ -45,96 +39,83 @@ static void linalg_lu_solve_magia_cluster(void *arg)
     id = cl_core_id();
 
     /* Forward substitution (L * y = perm * v) */
-    for (int m = 0; m < dim_M; m++) {
-        sum = 0;
-        local_sum = 0;
-        perm_idx = perm[m];
+    for (m = 0; m < dim_M; m++) {
+        float sum1, sum2;
 
+        mat_m = &mat[m * dim_N];
         block = m / NUM_CORES;
         left = m % NUM_CORES;
         start = id * block + (id < left ? id : left);
         end = start + block + (id < left ? 1 : 0);
-        tot_ops = (end - start) / 2;
+        num_ops = (end - start) / 2;
         rem_ops = (end - start) % 2;
+        sum1 = 0;
+        sum2 = 0;
         k = start;
-        op = 0;
-
-        if (tot_ops != 0) {
-            do {
-                float y1, y2;
-                float mat1, mat2;
-
-                y1 = y[k];
-                y2 = y[k + 1];
-                mat1 = mat[m * dim_N + k];
-                mat2 = mat[m * dim_N + (k + 1)];
-
-                local_sum += mat1 * y1;
-                local_sum += mat2 * y2;
-
-                k += 2;
-                op++;
-            } while (op < tot_ops);
+        for (op = 0; op < num_ops; op++) {
+            sum1 += mat_m[k] * y[k];
+            sum2 += mat_m[k + 1] * y[k + 1];
+            k += 2;
         }
-
         if (rem_ops)
-            local_sum += mat[m * dim_N + (end - 1)] * y[end - 1];
+            sum1 += mat_m[end - 1] * y[end - 1];
 
-        params->sum[id] = local_sum;
+        local_sum[id] = sum1 + sum2;
 
-        barrier();
+#if NUM_CORES > 1
+        cl_eu_team_barrier();
+#endif
+
         if (id == 0) {
-            for (int i = 0; i < NUM_CORES; i++)
-                sum += params->sum[i];
-            y[m] = vec[perm_idx] - sum;
+            sum = 0;
+            for (i = 0; i < NUM_CORES; i++)
+                sum += local_sum[i];
+            y[m] = vec[perm[m]] - sum;
         }
-        barrier();
+
+#if NUM_CORES > 1
+        cl_eu_team_barrier();
+#endif
     }
 
     /* Backward substitution (U * x = y) */
-    for (int m = (dim_M - 1); m >= 0; m--) {
-        sum = 0;
-        local_sum = 0;
+    for (m = (dim_M - 1); m >= 0; m--) {
+        float sum1, sum2;
 
+        mat_m = &mat[m * dim_N];
         block = (dim_N - (m + 1)) / NUM_CORES;
         left = (dim_N - (m + 1)) % NUM_CORES;
         start = id * block + (id < left ? id : left) + (m + 1);
         end = start + block + (id < left ? 1 : 0);
-        tot_ops = (end - start) / 2;
+        num_ops = (end - start) / 2;
         rem_ops = (end - start) % 2;
+        sum1 = 0;
+        sum2 = 0;
         k = start;
-        op = 0;
-
-        if (tot_ops != 0) {
-            do {
-                float mat1, mat2;
-                float result1, result2;
-
-                result1 = result[k];
-                result2 = result[k + 1];
-                mat1 = mat[m * dim_N + k];
-                mat2 = mat[m * dim_N + (k + 1)];
-
-                local_sum += mat1 * result1;
-                local_sum += mat2 * result2;
-
-                k += 2;
-                op++;
-            } while (op < tot_ops);
+        for (op = 0; op < num_ops; op++) {
+            sum1 += mat_m[k] * result[k];
+            sum2 += mat_m[k + 1] * result[k + 1];
+            k += 2;
         }
-
         if (rem_ops)
-            local_sum += mat[m * dim_N + (end - 1)] * result[end - 1];
+            sum1 += mat_m[end - 1] * result[end - 1];
 
-        params->sum[id] = local_sum;
+        local_sum[id] = sum1 + sum2;
 
-        barrier();
+#if NUM_CORES > 1
+        cl_eu_team_barrier();
+#endif
+
         if (id == 0) {
-            for (int i = 0; i < NUM_CORES; i++)
-                sum += params->sum[i];
-            result[m] = (y[m] - sum) / mat[m * dim_N + m];
+            sum = 0;
+            for (i = 0; i < NUM_CORES; i++)
+                sum += local_sum[i];
+            result[m] = (y[m] - sum) / mat_m[m];
         }
-        barrier();
+
+#if NUM_CORES > 1
+        cl_eu_team_barrier();
+#endif
     }
 }
 

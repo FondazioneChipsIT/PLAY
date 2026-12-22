@@ -10,7 +10,7 @@
 
 #include "linalg_lu_solve_params.h"
 
-static int fill_task_params(volatile linalg_lu_solve_params_t *params, const float *mat, const float *vec, const int *perm, float *result, const int dim_M, const int dim_N)
+static int fill_task_params(volatile linalg_lu_solve_params_t *params, const play_fmt_t *mat, const play_fmt_t *vec, const int *perm, play_fmt_t *result, const int dim_M, const int dim_N)
 {
     params->mat = mat;
     params->vec = vec;
@@ -19,8 +19,7 @@ static int fill_task_params(volatile linalg_lu_solve_params_t *params, const flo
     params->dim_M = dim_M;
     params->dim_N = dim_N;
 
-    /* No free() in the L1 allocator yet: the scratch vector is leaked */
-    params->y = l1_alloc(dim_M * sizeof(float));
+    params->y = l1_alloc(dim_M * sizeof(play_fmt_t));
     if (params->y == NULL)
         return -1;
 
@@ -55,7 +54,7 @@ static int offload_task_to_spatz(volatile linalg_lu_solve_params_t *params)
 
 #endif  /* CLUSTER */
 
-int linalg_lu_solve_impl(const float *mat, const float *vec, const int *perm, float *result, const int dim_M, const int dim_N)
+int linalg_lu_solve_impl(const play_fmt_t *mat, const play_fmt_t *vec, const int *perm, play_fmt_t *result, const int dim_M, const int dim_N)
 {
     volatile linalg_lu_solve_params_t params;
     int ret;
