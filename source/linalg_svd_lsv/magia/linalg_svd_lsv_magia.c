@@ -10,7 +10,7 @@
 
 #include "linalg_svd_lsv_params.h"
 
-static void fill_task_params(volatile linalg_svd_lsv_params_t *params, const float *src, float *mat_V, float *vec_S, float *dst, const int dim_M, const int dim_N)
+static void fill_task_params(volatile linalg_svd_lsv_params_t *params, const play_fmt_t *src, play_fmt_t *mat_V, play_fmt_t *vec_S, play_fmt_t *dst, const int dim_M, const int dim_N)
 {
     params->src = src;
     params->mat_V = mat_V;
@@ -48,7 +48,7 @@ static int offload_task_to_spatz(volatile linalg_svd_lsv_params_t *params)
 
 #endif  /* CLUSTER */
 
-int linalg_svd_lsv_impl(const float *src, float *mat_V, float *vec_S, float *dst, const int dim_M, const int dim_N)
+int linalg_svd_lsv_impl(const play_fmt_t *src, play_fmt_t *mat_V, play_fmt_t *vec_S, play_fmt_t *dst, const int dim_M, const int dim_N)
 {
     volatile linalg_svd_lsv_params_t params;
     int ret;
