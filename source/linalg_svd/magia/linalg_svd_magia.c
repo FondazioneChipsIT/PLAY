@@ -4,12 +4,12 @@
 #include "tile.h"
 
 /* The three steps run as the tasks of the sub-kernels, dispatched in sequence by the control core */
-int linalg_svd_impl(const float *src, float *dst, float *mat_V, float *vec_S, const int dim_M, const int dim_N)
+int linalg_svd_impl(const play_fmt_t *src, play_fmt_t *dst, play_fmt_t *mat_V, play_fmt_t *vec_S, const int dim_M, const int dim_N)
 {
-    float *tmp;
+    play_fmt_t *tmp;
     int ret;
 
-    tmp = l1_alloc(dim_N * dim_N * sizeof(float));
+    tmp = l1_alloc(dim_N * dim_N * sizeof(play_fmt_t));
     if (tmp == NULL)
         return -1;
 
