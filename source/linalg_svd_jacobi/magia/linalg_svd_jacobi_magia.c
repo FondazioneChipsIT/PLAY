@@ -10,7 +10,7 @@
 
 #include "linalg_svd_jacobi_params.h"
 
-static void fill_task_params(volatile linalg_svd_jacobi_params_t *params, float *mat, float *mat_V, float *vec_S, const int dim_M)
+static int fill_task_params(volatile linalg_svd_jacobi_params_t *params, play_fmt_t *mat, play_fmt_t *mat_V, play_fmt_t *vec_S, const int dim_M)
 {
     params->mat = mat;
     params->mat_V = mat_V;
@@ -18,7 +18,12 @@ static void fill_task_params(volatile linalg_svd_jacobi_params_t *params, float 
     params->dim_M = dim_M;
 #ifdef  CLUSTER
     params->ret = 0;
+    params->rot = l1_alloc(4 * ((dim_M + 1) / 2) * sizeof(float));
+    if (params->rot == NULL)
+        return -1;
 #endif  /* CLUSTER */
+
+    return 0;
 }
 
 #ifdef  CLUSTER
@@ -49,12 +54,14 @@ static int offload_task_to_spatz(volatile linalg_svd_jacobi_params_t *params)
 
 #endif  /* CLUSTER */
 
-int linalg_svd_jacobi_impl(float *mat, float *mat_V, float *vec_S, const int dim_M)
+int linalg_svd_jacobi_impl(play_fmt_t *mat, play_fmt_t *mat_V, play_fmt_t *vec_S, const int dim_M)
 {
     volatile linalg_svd_jacobi_params_t params;
     int ret;
 
-    fill_task_params(&params, mat, mat_V, vec_S, dim_M);
+    ret = fill_task_params(&params, mat, mat_V, vec_S, dim_M);
+    if (ret)
+        return ret;
 
 #ifdef  CLUSTER
     ret = offload_task_to_cluster(&params);
