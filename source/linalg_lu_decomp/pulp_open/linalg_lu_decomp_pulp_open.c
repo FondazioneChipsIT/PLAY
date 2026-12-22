@@ -23,6 +23,8 @@ PI_L1 float local_max[NUM_CORES];
 PI_L1 float local_val[NUM_CORES];
 PI_L1 int local_row[NUM_CORES];
 
+static PI_L1 float ONE_f = 1.0f;
+
 static inline int set_permutation_identity(int * restrict vec, const int len)
 {
     int core_has_leftovers;
@@ -121,7 +123,7 @@ static int linalg_lu_decomp_pulp_open_cluster(play_fmt_t * restrict mat, int * r
             if (id == 0)
                 pmsis_exit(-1);
         }
-        p_inv = 1.0f / val;
+        p_inv = ONE_f / val;
 
         if (row_max != k) {
             /* rows k and row_max are swapped by columns, one slice per core */
@@ -280,7 +282,7 @@ static int linalg_lu_decomp_pulp_open_cluster(play_fmt_t * restrict mat, int * r
             if (id == 0)
                 pmsis_exit(-1);
         }
-        p_inv = 1.0f / val;
+        p_inv = ONE_f / val;
 
         if (row_max != k) {
             /* rows k and row_max are swapped by columns, one slice per core */

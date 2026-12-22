@@ -4,6 +4,8 @@
 
 #include "linalg_lu_decomp_params.h"
 
+static const float ONE_f = 1.0f;
+
 static inline int swap_elems(int * restrict vec, const int idx_a, const int idx_b)
 {
     int tmp;
@@ -129,7 +131,7 @@ static void linalg_lu_decomp_magia_cluster(void *arg)
                 params->ret = -1;
             return;
         }
-        p_inv = 1.0f / val;
+        p_inv = ONE_f / val;
 
         if (row_max != k) {
             /* rows k and row_max are swapped by columns, one slice per core */

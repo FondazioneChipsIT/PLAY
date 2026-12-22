@@ -5,6 +5,8 @@
 
 #ifdef  CLUSTER
 
+static PI_L1 float ONE_f = 1.0f;
+
 #ifdef PLAY_PACKED
 
 static inline void gemv_trans_col(const play_fmt_t * restrict mat, const play_fmt_t * restrict vec_x, const play_fmt_t * restrict vec_y, const play_fmt_t alpha, const play_fmt_t beta, play_fmt_t * restrict dst, const int n, const int dim_M, const int dim_N)
@@ -45,7 +47,7 @@ static int linalg_gemv_trans_pulp_open_cluster(const play_fmt_t * restrict mat, 
     if (alpha == 0) {
         if (beta == 0)
             vector_set_all(dst, 0, dim_N);
-        else if (beta == 1)
+        else if (beta == ONE_f)
             vector_memcpy(vec_y, dst, dim_N);
         else
             vector_scale(vec_y, beta, dst, dim_N);
@@ -117,7 +119,7 @@ static int linalg_gemv_trans_pulp_open_cluster(const play_fmt_t * restrict mat, 
     if (alpha == 0) {
         if (beta == 0)
             vector_set_all(dst, 0, dim_N);
-        else if (beta == 1)
+        else if (beta == ONE_f)
             vector_memcpy(vec_y, dst, dim_N);
         else
             vector_scale(vec_y, beta, dst, dim_N);
@@ -185,6 +187,8 @@ static int linalg_gemv_trans_pulp_open_cluster(const play_fmt_t * restrict mat, 
 
 #else   /* CLUSTER */
 
+static float ONE_f = 1.0f;
+
 static int linalg_gemv_trans_pulp_open_fc(const play_fmt_t * restrict mat, const play_fmt_t * restrict vec_x, const play_fmt_t * restrict vec_y, const play_fmt_t alpha, const play_fmt_t beta, play_fmt_t * restrict dst, const int dim_M, const int dim_N)
 {
     float sum;
@@ -192,7 +196,7 @@ static int linalg_gemv_trans_pulp_open_fc(const play_fmt_t * restrict mat, const
     if (alpha == 0) {
         if (beta == 0)
             vector_set_all(dst, 0, dim_N);
-        else if (beta == 1)
+        else if (beta == ONE_f)
             vector_memcpy(vec_y, dst, dim_N);
         else
             vector_scale(vec_y, beta, dst, dim_N);

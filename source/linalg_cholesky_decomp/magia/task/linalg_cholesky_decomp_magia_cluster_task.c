@@ -4,6 +4,8 @@
 
 #include "linalg_cholesky_decomp_params.h"
 
+static const float ONE_f = 1.0f;
+
 static void linalg_cholesky_decomp_magia_cluster(void *arg)
 {
     volatile linalg_cholesky_decomp_params_t *params;
@@ -55,7 +57,7 @@ static void linalg_cholesky_decomp_magia_cluster(void *arg)
             sq1 += dst_m[m - 1] * dst_m[m - 1];
 
         dst_mm = sqrtf(src[idx_mm] - (sq1 + sq2));
-        dst_mm_inv = 1.0f / dst_mm;
+        dst_mm_inv = ONE_f / dst_mm;
         if (id == 0)
             dst[idx_mm] = dst_mm;
 

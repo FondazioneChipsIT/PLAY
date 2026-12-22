@@ -4,6 +4,8 @@
 
 #include "linalg_gemv_params.h"
 
+static const float ONE_f = 1.0f;
+
 static inline void vector_set_all_cluster(play_fmt_t * restrict vec, const play_fmt_t val, const int len)
 {
     int core_has_leftovers;
@@ -125,7 +127,7 @@ static void linalg_gemv_magia_cluster(void *arg)
     if (alpha == 0) {
         if (beta == 0)
             vector_set_all_cluster(dst, 0, dim_M);
-        else if (beta == 1)
+        else if (beta == ONE_f)
             vector_memcpy_cluster(vec_y, dst, dim_M);
         else
             vector_scale_cluster(vec_y, beta, dst, dim_M);

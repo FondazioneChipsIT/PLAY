@@ -8,6 +8,8 @@
 
 #ifdef  CLUSTER
 
+static PI_L1 float ONE_f = 1.0f;
+
 #ifdef PLAY_PACKED
 
 static int linalg_cholesky_decomp_pulp_open_cluster(const play_fmt_t * restrict src, play_fmt_t * restrict dst, const int dim)
@@ -57,7 +59,7 @@ static int linalg_cholesky_decomp_pulp_open_cluster(const play_fmt_t * restrict 
             sum1 += dst_m[n] * dst_m[n];
 
         dst_mm = sqrtf(src[idx_mm] - sum1);
-        dst_mm_inv = 1.0f / dst_mm;
+        dst_mm_inv = ONE_f / dst_mm;
         if (id == 0)
             dst[idx_mm] = dst_mm;
 
@@ -165,7 +167,7 @@ static int linalg_cholesky_decomp_pulp_open_cluster(const play_fmt_t * restrict 
             sq1 += dst_m[m - 1] * dst_m[m - 1];
 
         dst_mm = sqrtf(src[idx_mm] - (sq1 + sq2));
-        dst_mm_inv = 1.0f / dst_mm;
+        dst_mm_inv = ONE_f / dst_mm;
         if (id == 0)
             dst[idx_mm] = dst_mm;
 
@@ -227,6 +229,8 @@ static int linalg_cholesky_decomp_pulp_open_cluster(const play_fmt_t * restrict 
 
 #else   /* CLUSTER */
 
+static float ONE_f = 1.0f;
+
 static int linalg_cholesky_decomp_pulp_open_fc(const play_fmt_t * restrict src, play_fmt_t * restrict dst,  const int dim)
 {
     for (int m = 0; m < dim; m++) {
@@ -236,7 +240,7 @@ static int linalg_cholesky_decomp_pulp_open_fc(const play_fmt_t * restrict src, 
         for (int n = 0; n < m; n++)
             sum += dst[m * dim + n] * dst[m * dim + n];
         dst[m * dim + m] = sqrtf(src[m * dim + m] - sum);
-        dst_mm_inv = 1.0f / dst[m * dim + m];
+        dst_mm_inv = ONE_f / dst[m * dim + m];
 
         for (int n = (m + 1); n < dim; n++) {
             float sum = 0;
