@@ -10,7 +10,7 @@
 
 #include "linalg_gemv_params.h"
 
-static void fill_task_params(volatile linalg_gemv_params_t *params, const float *mat, const float *vec_x, const float *vec_y, const float alpha, const float beta, float *dst, const int dim_M, const int dim_N)
+static void fill_task_params(volatile linalg_gemv_params_t *params, const play_fmt_t *mat, const play_fmt_t *vec_x, const play_fmt_t *vec_y, const play_fmt_t alpha, const play_fmt_t beta, play_fmt_t *dst, const int dim_M, const int dim_N)
 {
     params->mat = mat;
     params->vec_x = vec_x;
@@ -50,7 +50,7 @@ static int offload_task_to_spatz(volatile linalg_gemv_params_t *params)
 
 #endif  /* CLUSTER */
 
-int linalg_gemv_impl(const float *mat, const float *vec_x, const float *vec_y, const float alpha, const float beta, float *dst, const int dim_M, const int dim_N)
+int linalg_gemv_impl(const play_fmt_t *mat, const play_fmt_t *vec_x, const play_fmt_t *vec_y, const play_fmt_t alpha, const play_fmt_t beta, play_fmt_t *dst, const int dim_M, const int dim_N)
 {
     volatile linalg_gemv_params_t params;
     int ret;
