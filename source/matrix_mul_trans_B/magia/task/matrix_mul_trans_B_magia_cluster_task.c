@@ -1,27 +1,25 @@
 #include "tile.h"
 
+#include "play.h"
+
 #include "matrix_mul_trans_B_params.h"
 
 static void matrix_mul_trans_B_magia_cluster(void *arg)
 {
     volatile matrix_mul_trans_B_params_t *params;
-    const float *src_a;
-    const float *src_b;
-    float *dst;
+    const play_fmt_t * restrict src_a;
+    const play_fmt_t * restrict src_b;
+    play_fmt_t * restrict dst;
+    int row_start;
+    int rows_pair;
+    int row_end;
     int dim_M;
     int dim_N;
     int dim_P;
-
-    int row_start;
-    int row_end;
-    int m, n, p;
-    int num_ops;
-    int rem_ops;
-    float sum1;
-    float sum2;
     int block;
     int left;
     int id;
+    int m, n, p;
 
     params = arg;
     src_a = params->src_a;
@@ -36,55 +34,105 @@ static void matrix_mul_trans_B_magia_cluster(void *arg)
     left = dim_P % NUM_CORES;
     row_start = id * block + (id < left ? id : left);
     row_end = row_start + block + (id < left ? 1 : 0);
+    rows_pair = row_start + ((row_end - row_start) & ~1);
 
-    rem_ops = dim_N % 2;
-    p = row_start;
-    do {
-        m = 0;
-        do {
-            num_ops = dim_N / 2;
+    for (p = row_start; p < rows_pair; p += 2) {
+        const play_fmt_t *src_b0;
+        const play_fmt_t *src_b1;
+
+        src_b0 = &src_b[p * dim_N];
+        src_b1 = &src_b[(p + 1) * dim_N];
+
+        for (m = 0; (m + 1) < dim_M; m += 2) {
+            const play_fmt_t *src_a0;
+            const play_fmt_t *src_a1;
+            float sum00, sum01;
+            float sum10, sum11;
+
+            src_a0 = &src_a[m * dim_N];
+            src_a1 = &src_a[(m + 1) * dim_N];
+            sum00 = 0;
+            sum01 = 0;
+            sum10 = 0;
+            sum11 = 0;
+            for (n = 0; n < dim_N; n++) {
+                float a0, a1;
+                float b0, b1;
+
+                a0 = src_a0[n];
+                a1 = src_a1[n];
+                b0 = src_b0[n];
+                b1 = src_b1[n];
+
+                sum00 += a0 * b0;
+                sum01 += a0 * b1;
+                sum10 += a1 * b0;
+                sum11 += a1 * b1;
+            }
+
+            dst[m * dim_P + p] = sum00;
+            dst[m * dim_P + (p + 1)] = sum01;
+            dst[(m + 1) * dim_P + p] = sum10;
+            dst[(m + 1) * dim_P + (p + 1)] = sum11;
+        }
+
+        if (m < dim_M) {    /* odd dim_M: last row of A, 1x2 block */
+            const play_fmt_t *src_a0;
+            float sum0, sum1;
+
+            src_a0 = &src_a[m * dim_N];
+            sum0 = 0;
             sum1 = 0;
-            sum2 = 0;
-            n = 0;
-            do {
-                float src_a1, src_a2;
-                float src_b1, src_b2;
+            for (n = 0; n < dim_N; n++) {
+                float a0;
 
-                src_a1 = src_a[m * dim_N + n];
-                src_a2 = src_a[m * dim_N + (n + 1)];
-                src_b1 = src_b[p * dim_N + n];
-                src_b2 = src_b[p * dim_N + (n + 1)];
+                a0 = src_a0[n];
+                sum0 += a0 * src_b0[n];
+                sum1 += a0 * src_b1[n];
+            }
 
-                sum1 += src_a1 * src_b1;
-                sum2 += src_a2 * src_b2;
+            dst[m * dim_P + p] = sum0;
+            dst[m * dim_P + (p + 1)] = sum1;
+        }
+    }
 
-                n += 2;
-                num_ops--;
-            } while (num_ops > 0);
+    if (p < row_end) {      /* odd number of rows of B for this core: last row, 2x1 blocks then 1x1 */
+        const play_fmt_t *src_b0;
 
-            dst[m * dim_P + p] = sum1 + sum2;
-            m++;
-        } while (m < dim_M);
+        src_b0 = &src_b[p * dim_N];
 
-        p++;
-    } while (p < row_end);
+        for (m = 0; (m + 1) < dim_M; m += 2) {
+            const play_fmt_t *src_a0;
+            const play_fmt_t *src_a1;
+            float sum0, sum1;
 
-    if (rem_ops) {
-        p = row_start;
-        do {
-            m = 0;
-            do {
-                float a;
-                float b;
+            src_a0 = &src_a[m * dim_N];
+            src_a1 = &src_a[(m + 1) * dim_N];
+            sum0 = 0;
+            sum1 = 0;
+            for (n = 0; n < dim_N; n++) {
+                float b0;
 
-                a = src_a[m * dim_N + (dim_N - 1)];
-                b = src_b[p * dim_N + (dim_N - 1)];
+                b0 = src_b0[n];
+                sum0 += src_a0[n] * b0;
+                sum1 += src_a1[n] * b0;
+            }
 
-                dst[m * dim_P + p] += a * b;
-                m++;
-            } while (m < dim_M);
-            p++;
-        } while (p < row_end);
+            dst[m * dim_P + p] = sum0;
+            dst[(m + 1) * dim_P + p] = sum1;
+        }
+
+        if (m < dim_M) {
+            const play_fmt_t *src_a0;
+            float sum0;
+
+            src_a0 = &src_a[m * dim_N];
+            sum0 = 0;
+            for (n = 0; n < dim_N; n++)
+                sum0 += src_a0[n] * src_b0[n];
+
+            dst[m * dim_P + p] = sum0;
+        }
     }
 
 #if NUM_CORES > 1

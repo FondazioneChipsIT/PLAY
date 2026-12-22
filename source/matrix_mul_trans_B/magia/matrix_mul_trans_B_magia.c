@@ -10,7 +10,7 @@
 
 #include "matrix_mul_trans_B_params.h"
 
-static void fill_task_params(volatile matrix_mul_trans_B_params_t *params, const float *src_a, const float *src_b, float *dst, const int dim_M, const int dim_N, const int dim_P)
+static void fill_task_params(volatile matrix_mul_trans_B_params_t *params, const play_fmt_t *src_a, const play_fmt_t *src_b, play_fmt_t *dst, const int dim_M, const int dim_N, const int dim_P)
 {
     params->src_a = src_a;
     params->src_b = src_b;
@@ -48,7 +48,7 @@ static int offload_task_to_spatz(volatile matrix_mul_trans_B_params_t *params)
 
 #endif  /* CLUSTER */
 
-int matrix_mul_trans_B_impl(const float *src_a, const float *src_b, float *dst, const int dim_M, const int dim_N, const int dim_P)
+int matrix_mul_trans_B_impl(const play_fmt_t *src_a, const play_fmt_t *src_b, play_fmt_t *dst, const int dim_M, const int dim_N, const int dim_P)
 {
     volatile matrix_mul_trans_B_params_t params;
     int ret;
