@@ -8,33 +8,20 @@
 
 #ifdef  CLUSTER
 
-PI_L1 float ONE_f = 1.0f;
-
-static inline void barrier()
-{
-#if NUM_CORES > 1
-    pi_cl_team_barrier();
-#endif
-}
-
 #ifdef PLAY_PACKED
-
-PI_L1 float local_sum1[NUM_CORES];
-PI_L1 float local_sum2[NUM_CORES];
 
 static int linalg_cholesky_decomp_pulp_open_cluster(const play_fmt_t * restrict src, play_fmt_t * restrict dst, const int dim)
 {
-    const play_fmt_packed_t *a2;
-    const play_fmt_packed_t *b2;
-    const play_fmt_packed_t *m2;
-    play_fmt_packed_t sum2_1;
-    play_fmt_packed_t sum2_2;
+    const play_fmt_packed_t *dst_packed_m;
+    play_fmt_packed_t sum_packed1;
+    play_fmt_packed_t sum_packed2;
+    const play_fmt_t *dst_m;
+    play_fmt_t dst_mm_inv;
+    play_fmt_t dst_mm;
     play_fmt_t sum1;
     play_fmt_t sum2;
-    int m, n, k, j;
     int num_ops;
     int rem_ops;
-    int tot_ops;
     int pairs;
     int block;
     int start;
@@ -42,6 +29,7 @@ static int linalg_cholesky_decomp_pulp_open_cluster(const play_fmt_t * restrict 
     int end;
     int id;
     int op;
+    int m, n, j;
 
     id = pi_core_id();
 
@@ -49,90 +37,60 @@ static int linalg_cholesky_decomp_pulp_open_cluster(const play_fmt_t * restrict 
         int idx_mm;
 
         idx_mm = m * dim + m;
-        sum1 = 0;
-        sum2_1[0] = 0;
-        sum2_1[1] = 0;
-        sum2_2[0] = 0;
-        sum2_2[1] = 0;
+        dst_m = &dst[m * dim];
+        dst_packed_m = (const play_fmt_packed_t *) dst_m;
+        pairs = m / 2;
 
-        block = m / NUM_CORES;
-        left = m % NUM_CORES;
-        start = id * block + (id < left ? id : left);
-        end = start + block + (id < left ? 1 : 0);
-
-        n = start;
-        if ((n & 1) && (n < end)) {
-            sum1 += dst[m * dim + n] * dst[m * dim + n];
-            n++;
+        /* every core computes the diagonal element on its own: row m up to
+         * column m - 1 is complete since the previous iteration, core 0 stores it */
+        sum_packed1[0] = 0;
+        sum_packed1[1] = 0;
+        sum_packed2[0] = 0;
+        sum_packed2[1] = 0;
+        num_ops = m / 4;
+        for (op = 0; op < num_ops; op++) {
+            sum_packed1 += dst_packed_m[2 * op] * dst_packed_m[2 * op];
+            sum_packed2 += dst_packed_m[2 * op + 1] * dst_packed_m[2 * op + 1];
         }
+        sum1 = sum_packed1[0] + sum_packed1[1] + sum_packed2[0] + sum_packed2[1];
+        for (n = m - (m % 4); n < m; n++)
+            sum1 += dst_m[n] * dst_m[n];
 
-        a2 = (const play_fmt_packed_t *) &dst[m * dim + n];
-        tot_ops = (end - n) / 4;
-        op = 0;
+        dst_mm = sqrtf(src[idx_mm] - sum1);
+        dst_mm_inv = 1.0f / dst_mm;
+        if (id == 0)
+            dst[idx_mm] = dst_mm;
 
-        if (tot_ops > 0) {
-            do {
-                sum2_1 += a2[0] * a2[0];
-                sum2_2 += a2[1] * a2[1];
-
-                a2 += 2;
-                op++;
-            } while (op < tot_ops);
-            n += 4 * tot_ops;
-        }
-
-        for (; n < end; n++)
-            sum1 += dst[m * dim + n] * dst[m * dim + n];
-
-        local_sum1[id] = sum1 + sum2_1[0] + sum2_1[1];
-        local_sum2[id] = sum2_2[0] + sum2_2[1];
-
-        barrier();
-
-        if (id == 0) {
-            play_fmt_t sum = 0;
-
-            for (int i = 0; i < NUM_CORES; i++)
-                sum += local_sum1[i] + local_sum2[i];
-
-            dst[idx_mm] = sqrtf(src[idx_mm] - sum);
-        }   /* id 0 */
-
-        barrier();
-
-        play_fmt_t dst_mm_inv = ONE_f / dst[idx_mm];
         block = (dim - (m + 1)) / NUM_CORES;
         left = (dim - (m + 1)) % NUM_CORES;
         start = id * block + (id < left ? id : left) + (m + 1);
         end = start + block + (id < left ? 1 : 0);
         num_ops = (end - start) / 2;
         rem_ops = (end - start) % 2;
-        pairs = m / 2;
-        m2 = (const play_fmt_packed_t *) &dst[m * dim];
         n = start;
 
         for (op = 0; op < num_ops; op++) {
-            a2 = (const play_fmt_packed_t *) &dst[n * dim];
-            b2 = (const play_fmt_packed_t *) &dst[(n + 1) * dim];
-            sum2_1[0] = 0;
-            sum2_1[1] = 0;
-            sum2_2[0] = 0;
-            sum2_2[1] = 0;
+            const play_fmt_packed_t *dst_packed_n1;
+            const play_fmt_packed_t *dst_packed_n2;
 
+            dst_packed_n1 = (const play_fmt_packed_t *) &dst[n * dim];
+            dst_packed_n2 = (const play_fmt_packed_t *) &dst[(n + 1) * dim];
+            sum_packed1[0] = 0;
+            sum_packed1[1] = 0;
+            sum_packed2[0] = 0;
+            sum_packed2[1] = 0;
             for (j = 0; j < pairs; j++) {
-                play_fmt_packed_t dm;
+                play_fmt_packed_t dst_packed_mk;
 
-                dm = m2[j];
-                sum2_1 += a2[j] * dm;
-                sum2_2 += b2[j] * dm;
+                dst_packed_mk = dst_packed_m[j];
+                sum_packed1 += dst_packed_n1[j] * dst_packed_mk;
+                sum_packed2 += dst_packed_n2[j] * dst_packed_mk;
             }
-
-            sum1 = sum2_1[0] + sum2_1[1];
-            sum2 = sum2_2[0] + sum2_2[1];
+            sum1 = sum_packed1[0] + sum_packed1[1];
+            sum2 = sum_packed2[0] + sum_packed2[1];
             if (m % 2) {
-                k = m - 1;
-                sum1 += dst[n * dim + k] * dst[m * dim + k];
-                sum2 += dst[(n + 1) * dim + k] * dst[m * dim + k];
+                sum1 += dst[n * dim + (m - 1)] * dst_m[m - 1];
+                sum2 += dst[(n + 1) * dim + (m - 1)] * dst_m[m - 1];
             }
 
             dst[n * dim + m] = dst_mm_inv * (src[n * dim + m] - sum1);
@@ -142,21 +100,23 @@ static int linalg_cholesky_decomp_pulp_open_cluster(const play_fmt_t * restrict 
         }
 
         if (rem_ops) {
-            a2 = (const play_fmt_packed_t *) &dst[(end - 1) * dim];
-            sum2_1[0] = 0;
-            sum2_1[1] = 0;
+            const play_fmt_packed_t *dst_packed_n;
 
+            dst_packed_n = (const play_fmt_packed_t *) &dst[(end - 1) * dim];
+            sum_packed1[0] = 0;
+            sum_packed1[1] = 0;
             for (j = 0; j < pairs; j++)
-                sum2_1 += a2[j] * m2[j];
-
-            sum1 = sum2_1[0] + sum2_1[1];
+                sum_packed1 += dst_packed_n[j] * dst_packed_m[j];
+            sum1 = sum_packed1[0] + sum_packed1[1];
             if (m % 2)
-                sum1 += dst[(end - 1) * dim + (m - 1)] * dst[m * dim + (m - 1)];
+                sum1 += dst[(end - 1) * dim + (m - 1)] * dst_m[m - 1];
 
             dst[(end - 1) * dim + m] = dst_mm_inv * (src[(end - 1) * dim + m] - sum1);
         }
 
-        barrier();
+#if NUM_CORES > 1
+        pi_cl_team_barrier();
+#endif
     }
 
     return 0;
@@ -166,7 +126,10 @@ static int linalg_cholesky_decomp_pulp_open_cluster(const play_fmt_t * restrict 
 
 static int linalg_cholesky_decomp_pulp_open_cluster(const play_fmt_t * restrict src, play_fmt_t * restrict dst, const int dim)
 {
-    int m, n, k;
+    const play_fmt_t *dst_m;
+    float dst_mm_inv;
+    float dst_mm;
+    float sq1, sq2;
     int num_ops;
     int rem_ops;
     int block;
@@ -175,6 +138,7 @@ static int linalg_cholesky_decomp_pulp_open_cluster(const play_fmt_t * restrict 
     int end;
     int id;
     int op;
+    int m, n, k;
 
     id = pi_core_id();
 
@@ -182,35 +146,28 @@ static int linalg_cholesky_decomp_pulp_open_cluster(const play_fmt_t * restrict 
         int idx_mm;
 
         idx_mm = m * dim + m;
+        dst_m = &dst[m * dim];
 
-        /* Every core computes the diagonal element on its own: row m up to column m - 1
-         * is complete since the previous column, so there are no partial sums, no
-         * reduction on core 0 and no barriers around it. Core 0 stores it. */
-        float dst_mm_inv;
-        {
-            const play_fmt_t *rm = dst + m * dim;
-            float sq1 = 0;
-            float sq2 = 0;
-            float dst_mm;
+        /* every core computes the diagonal element on its own: row m up to
+         * column m - 1 is complete since the previous iteration, core 0 stores it */
+        sq1 = 0;
+        sq2 = 0;
+        num_ops = m / 2;
+        for (op = 0; op < num_ops; op++) {
+            float dst_mk1, dst_mk2;
 
-            num_ops = m / 2;
-            n = 0;
-            if (num_ops > 0) {
-                do {
-                    sq1 += rm[n] * rm[n];
-                    sq2 += rm[n + 1] * rm[n + 1];
-                    n += 2;
-                    num_ops--;
-                } while (num_ops > 0);
-            }
-            if (m % 2)
-                sq1 += rm[m - 1] * rm[m - 1];
-
-            dst_mm = sqrtf(src[idx_mm] - (sq1 + sq2));
-            dst_mm_inv = ONE_f / dst_mm;
-            if (id == 0)
-                dst[idx_mm] = dst_mm;
+            dst_mk1 = dst_m[2 * op];
+            dst_mk2 = dst_m[2 * op + 1];
+            sq1 += dst_mk1 * dst_mk1;
+            sq2 += dst_mk2 * dst_mk2;
         }
+        if (m % 2)
+            sq1 += dst_m[m - 1] * dst_m[m - 1];
+
+        dst_mm = sqrtf(src[idx_mm] - (sq1 + sq2));
+        dst_mm_inv = 1.0f / dst_mm;
+        if (id == 0)
+            dst[idx_mm] = dst_mm;
 
         block = (dim - (m + 1)) / NUM_CORES;
         left = (dim - (m + 1)) % NUM_CORES;
@@ -221,48 +178,46 @@ static int linalg_cholesky_decomp_pulp_open_cluster(const play_fmt_t * restrict 
         n = start;
 
         for (op = 0; op < num_ops; op++) {
-            float sum1 = 0;
-            float sum2 = 0;
+            const play_fmt_t *dst_n1;
+            const play_fmt_t *dst_n2;
+            float sum1, sum2;
 
+            dst_n1 = &dst[n * dim];
+            dst_n2 = &dst[(n + 1) * dim];
+            sum1 = 0;
+            sum2 = 0;
             for (k = 0; k < m; k++) {
-                int idx_nk1, idx_nk2, idx_mk;
-                float dst1, dst2, dst_mk;
+                float dst_nk1, dst_nk2;
+                float dst_mk;
 
-                idx_mk = m * dim + k;
-                idx_nk1 = n * dim + k;
-                idx_nk2 = (n + 1) * dim + k;
-
-                dst_mk = dst[idx_mk];
-                dst1 = dst[idx_nk1];
-                dst2 = dst[idx_nk2];
-
-                sum1 += dst1 * dst_mk;
-                sum2 += dst2 * dst_mk;
+                dst_mk = dst_m[k];
+                dst_nk1 = dst_n1[k];
+                dst_nk2 = dst_n2[k];
+                sum1 += dst_nk1 * dst_mk;
+                sum2 += dst_nk2 * dst_mk;
             }
 
-            float src_nm1, src_nm2;
-            int idx_nm1, idx_nm2;
-
-            idx_nm1 = n * dim + m;
-            idx_nm2 = (n + 1) * dim + m;
-            src_nm1 = src[idx_nm1];
-            src_nm2 = src[idx_nm2];
-
-            dst[idx_nm1] = dst_mm_inv * (src_nm1 - sum1);
-            dst[idx_nm2] = dst_mm_inv * (src_nm2 - sum2);
+            dst[n * dim + m] = dst_mm_inv * (src[n * dim + m] - sum1);
+            dst[(n + 1) * dim + m] = dst_mm_inv * (src[(n + 1) * dim + m] - sum2);
 
             n += 2;
         }
 
         if (rem_ops) {
-            float sum = 0;
-            for (k = 0; k < m; k++) {
-                sum += dst[(end - 1) * dim + k] * dst[m * dim + k];
-            }
+            const play_fmt_t *dst_n;
+            float sum;
+
+            dst_n = &dst[(end - 1) * dim];
+            sum = 0;
+            for (k = 0; k < m; k++)
+                sum += dst_n[k] * dst_m[k];
+
             dst[(end - 1) * dim + m] = dst_mm_inv * (src[(end - 1) * dim + m] - sum);
         }
 
-        barrier();
+#if NUM_CORES > 1
+        pi_cl_team_barrier();
+#endif
     }
 
     return 0;
@@ -272,22 +227,23 @@ static int linalg_cholesky_decomp_pulp_open_cluster(const play_fmt_t * restrict 
 
 #else   /* CLUSTER */
 
-float ONE_f = 1.0f;
-
 static int linalg_cholesky_decomp_pulp_open_fc(const play_fmt_t * restrict src, play_fmt_t * restrict dst,  const int dim)
 {
     for (int m = 0; m < dim; m++) {
+        float dst_mm_inv;
         float sum = 0;
+
         for (int n = 0; n < m; n++)
             sum += dst[m * dim + n] * dst[m * dim + n];
         dst[m * dim + m] = sqrtf(src[m * dim + m] - sum);
+        dst_mm_inv = 1.0f / dst[m * dim + m];
 
         for (int n = (m + 1); n < dim; n++) {
             float sum = 0;
             for (int k = 0; k < m; k++) {
                 sum += dst[n * dim + k] * dst[m * dim + k];
             }
-            dst[n * dim + m] = (ONE_f / dst[m * dim + m]) * (src[n * dim + m] - sum);
+            dst[n * dim + m] = dst_mm_inv * (src[n * dim + m] - sum);
         }
     }
 

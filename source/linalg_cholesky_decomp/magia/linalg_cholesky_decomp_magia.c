@@ -10,7 +10,7 @@
 
 #include "linalg_cholesky_decomp_params.h"
 
-static void fill_task_params(volatile linalg_cholesky_decomp_params_t *params, const float *src, float *dst, const int dim)
+static void fill_task_params(volatile linalg_cholesky_decomp_params_t *params, const play_fmt_t *src, play_fmt_t *dst, const int dim)
 {
     params->src = src;
     params->dst = dst;
@@ -45,7 +45,7 @@ static int offload_task_to_spatz(volatile linalg_cholesky_decomp_params_t *param
 
 #endif  /* CLUSTER */
 
-int linalg_cholesky_decomp_impl(const float *src, float *dst, const int dim)
+int linalg_cholesky_decomp_impl(const play_fmt_t *src, play_fmt_t *dst, const int dim)
 {
     volatile linalg_cholesky_decomp_params_t params;
     int ret;

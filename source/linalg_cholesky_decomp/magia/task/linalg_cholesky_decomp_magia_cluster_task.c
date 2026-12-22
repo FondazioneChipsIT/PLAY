@@ -4,23 +4,17 @@
 
 #include "linalg_cholesky_decomp_params.h"
 
-static inline void barrier()
-{
-#if NUM_CORES > 1
-    cl_eu_team_barrier();
-#endif
-}
-
 static void linalg_cholesky_decomp_magia_cluster(void *arg)
 {
     volatile linalg_cholesky_decomp_params_t *params;
-    const float *src;
-    float *dst;
+    const play_fmt_t *src;
+    play_fmt_t *dst;
     int dim;
 
-    float sum1;
-    float sum2;
-    int m, n, k;
+    const play_fmt_t *dst_m;
+    float dst_mm_inv;
+    float dst_mm;
+    float sq1, sq2;
     int num_ops;
     int rem_ops;
     int block;
@@ -29,6 +23,7 @@ static void linalg_cholesky_decomp_magia_cluster(void *arg)
     int end;
     int id;
     int op;
+    int m, n, k;
 
     params = arg;
     src = params->src;
@@ -41,51 +36,29 @@ static void linalg_cholesky_decomp_magia_cluster(void *arg)
         int idx_mm;
 
         idx_mm = m * dim + m;
-        sum1 = 0;
-        sum2 = 0;
+        dst_m = &dst[m * dim];
 
-        block = m / NUM_CORES;
-        left = m % NUM_CORES;
-        start = id * block + (id < left ? id : left);
-        end = start + block + (id < left ? 1 : 0);
-        num_ops = (end - start) / 2;
-        rem_ops = (end - start) % 2;
-        n = start;
-
+        /* every core computes the diagonal element on its own: row m up to
+         * column m - 1 is complete since the previous iteration, core 0 stores it */
+        sq1 = 0;
+        sq2 = 0;
+        num_ops = m / 2;
         for (op = 0; op < num_ops; op++) {
-            int idx1, idx2;
-            float dst1, dst2;
+            float dst_mk1, dst_mk2;
 
-            idx1 = m * dim + n;
-            idx2 = m * dim + (n + 1);
-            dst1 = dst[idx1];
-            dst2 = dst[idx2];
-
-            sum1 += dst1 * dst1;
-            sum2 += dst2 * dst2;
-            n += 2;
+            dst_mk1 = dst_m[2 * op];
+            dst_mk2 = dst_m[2 * op + 1];
+            sq1 += dst_mk1 * dst_mk1;
+            sq2 += dst_mk2 * dst_mk2;
         }
+        if (m % 2)
+            sq1 += dst_m[m - 1] * dst_m[m - 1];
 
-        if (rem_ops)
-            sum1 += dst[m * dim + (end - 1)] * dst[m * dim + (end - 1)];
+        dst_mm = sqrtf(src[idx_mm] - (sq1 + sq2));
+        dst_mm_inv = 1.0f / dst_mm;
+        if (id == 0)
+            dst[idx_mm] = dst_mm;
 
-        params->sum1[id] = sum1;
-        params->sum2[id] = sum2;
-
-        barrier();
-
-        if (id == 0) {
-            float sum = 0;
-
-            for (int i = 0; i < NUM_CORES; i++)
-                sum += params->sum1[i] + params->sum2[i];
-
-            dst[idx_mm] = sqrtf(src[idx_mm] - sum);
-        }   /* id 0 */
-
-        barrier();
-
-        float dst_mm_inv = 1.0f / dst[idx_mm];
         block = (dim - (m + 1)) / NUM_CORES;
         left = (dim - (m + 1)) % NUM_CORES;
         start = id * block + (id < left ? id : left) + (m + 1);
@@ -95,48 +68,46 @@ static void linalg_cholesky_decomp_magia_cluster(void *arg)
         n = start;
 
         for (op = 0; op < num_ops; op++) {
-            float sum1 = 0;
-            float sum2 = 0;
+            const play_fmt_t *dst_n1;
+            const play_fmt_t *dst_n2;
+            float sum1, sum2;
 
+            dst_n1 = &dst[n * dim];
+            dst_n2 = &dst[(n + 1) * dim];
+            sum1 = 0;
+            sum2 = 0;
             for (k = 0; k < m; k++) {
-                int idx_nk1, idx_nk2, idx_mk;
-                float dst1, dst2, dst_mk;
+                float dst_nk1, dst_nk2;
+                float dst_mk;
 
-                idx_mk = m * dim + k;
-                idx_nk1 = n * dim + k;
-                idx_nk2 = (n + 1) * dim + k;
-
-                dst_mk = dst[idx_mk];
-                dst1 = dst[idx_nk1];
-                dst2 = dst[idx_nk2];
-
-                sum1 += dst1 * dst_mk;
-                sum2 += dst2 * dst_mk;
+                dst_mk = dst_m[k];
+                dst_nk1 = dst_n1[k];
+                dst_nk2 = dst_n2[k];
+                sum1 += dst_nk1 * dst_mk;
+                sum2 += dst_nk2 * dst_mk;
             }
 
-            float src_nm1, src_nm2;
-            int idx_nm1, idx_nm2;
-
-            idx_nm1 = n * dim + m;
-            idx_nm2 = (n + 1) * dim + m;
-            src_nm1 = src[idx_nm1];
-            src_nm2 = src[idx_nm2];
-
-            dst[idx_nm1] = dst_mm_inv * (src_nm1 - sum1);
-            dst[idx_nm2] = dst_mm_inv * (src_nm2 - sum2);
+            dst[n * dim + m] = dst_mm_inv * (src[n * dim + m] - sum1);
+            dst[(n + 1) * dim + m] = dst_mm_inv * (src[(n + 1) * dim + m] - sum2);
 
             n += 2;
         }
 
         if (rem_ops) {
-            float sum = 0;
-            for (k = 0; k < m; k++) {
-                sum += dst[(end - 1) * dim + k] * dst[m * dim + k];
-            }
+            const play_fmt_t *dst_n;
+            float sum;
+
+            dst_n = &dst[(end - 1) * dim];
+            sum = 0;
+            for (k = 0; k < m; k++)
+                sum += dst_n[k] * dst_m[k];
+
             dst[(end - 1) * dim + m] = dst_mm_inv * (src[(end - 1) * dim + m] - sum);
         }
 
-        barrier();
+#if NUM_CORES > 1
+        cl_eu_team_barrier();
+#endif
     }
 }
 
