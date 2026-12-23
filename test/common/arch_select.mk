@@ -39,10 +39,13 @@ $(error FORMAT=$(FORMAT) is not supported on Spatz (use USE_CLUSTER=1))
 endif
 endif
 
-# The explicit packed-SIMD kernels exist in the pulp_open implementations only
+# The explicit packed-SIMD kernels exist in the pulp_open implementations and in the MAGIA cluster tasks
 ifdef PACKED
-ifneq ($(TARGET),PULP_OPEN)
-$(error PACKED=1 is supported only with TARGET=PULP_OPEN)
+ifeq ($(filter $(TARGET),PULP_OPEN MAGIA),)
+$(error PACKED=1 is supported only with TARGET=PULP_OPEN or TARGET=MAGIA)
+endif
+ifdef USE_SPATZ
+$(error PACKED=1 is not supported on Spatz (use USE_CLUSTER=1))
 endif
 endif
 APP_CFLAGS += -DPLAY_FORMAT=PLAY_FMT_$(FORMAT)
