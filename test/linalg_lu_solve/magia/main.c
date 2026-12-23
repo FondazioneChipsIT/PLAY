@@ -23,22 +23,22 @@ static const char compute_unit[] = "Spatz";
 #endif  /* CLUSTER */
 #endif  /* ENABLE_LOGGING */
 
-float result[DIM_M] __attribute__((aligned(4)));
-TILE_BSS float *tile_mat;
-TILE_BSS float *tile_vec;
+play_fmt_t result[DIM_M] __attribute__((aligned(4)));
+TILE_BSS play_fmt_t *tile_mat;
+TILE_BSS play_fmt_t *tile_vec;
 TILE_BSS int *tile_perm;
-TILE_BSS float *tile_result;
+TILE_BSS play_fmt_t *tile_result;
 
 static void initialize_data()
 {
-    tile_mat = my_alloc(DIM_M * DIM_M * sizeof(float));
-    tile_vec = my_alloc(DIM_M * sizeof(float));
+    tile_mat = my_alloc(DIM_M * DIM_M * sizeof(play_fmt_t));
+    tile_vec = my_alloc(DIM_M * sizeof(play_fmt_t));
     tile_perm = my_alloc(DIM_M * sizeof(int));
-    tile_result = my_alloc(DIM_M * sizeof(float));
+    tile_result = my_alloc(DIM_M * sizeof(play_fmt_t));
 
-    idma_memcpy_1d(0, (uint32_t) LU, (uint32_t) tile_mat, DIM_M * DIM_M * sizeof(float));
+    idma_memcpy_1d(0, (uint32_t) LU, (uint32_t) tile_mat, DIM_M * DIM_M * sizeof(play_fmt_t));
     eu_idma_wait_a2o(WFE);
-    idma_memcpy_1d(0, (uint32_t) b, (uint32_t) tile_vec, DIM_M * sizeof(float));
+    idma_memcpy_1d(0, (uint32_t) b, (uint32_t) tile_vec, DIM_M * sizeof(play_fmt_t));
     eu_idma_wait_a2o(WFE);
     idma_memcpy_1d(0, (uint32_t) p, (uint32_t) tile_perm, DIM_M * sizeof(int));
     eu_idma_wait_a2o(WFE);
@@ -52,7 +52,7 @@ static void store_result()
     if (!is_master_core())
         return;
 
-    idma_memcpy_1d(1, (uint32_t) result, (uint32_t) tile_result, DIM_M * sizeof(float));
+    idma_memcpy_1d(1, (uint32_t) result, (uint32_t) tile_result, DIM_M * sizeof(play_fmt_t));
     eu_idma_wait_o2a(WFE);
 }
 

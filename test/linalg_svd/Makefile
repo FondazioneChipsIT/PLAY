@@ -48,9 +48,10 @@ ifneq ($(or $(FORMAT),FP32),FP32)
 APP_CFLAGS += -DTOLL_ABS=0.1f -DTOLL_REL=0.01f
 endif
 
-# BF16 does not reach the tolerance on this test (the Jacobi step does not converge in bfloat16)
+# BF16 does not reach the tolerance on this test: the Jacobi step on the Gram matrix converges, but
+# with 8 bits of mantissa the singular vectors of close singular values mix (U and V, S is fine)
 ifeq ($(FORMAT),BF16)
-$(warning linalg_svd does not converge with FORMAT=BF16: the test is expected to fail)
+$(warning linalg_svd is not accurate with FORMAT=BF16: the test is expected to fail)
 endif
 
 ifdef ENABLE_LOGGING

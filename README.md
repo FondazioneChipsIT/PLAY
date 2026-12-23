@@ -24,6 +24,7 @@ A collection of linear algebra kernels optimized for PULP-based architectures. T
     - [Build Time Architecture Selection](#build-time-architecture-selection)
     - [Run Test](#run-test)
     - [Generating Test Data](#generating-test-data)
+    - [Scripts & Benchmarks](#scripts--benchmarks)
 
 - [How to Use PLAY in your own project](#how-to-use-play-in-your-own-project)
 
@@ -33,7 +34,7 @@ A collection of linear algebra kernels optimized for PULP-based architectures. T
 ## Repository Structure
 
 ### Directory Layout
-- `include/` — Contains the single public header, `play.h`, which exposes the library APIs.
+- `include/` — Contains the public header `play.h`, which exposes the library APIs, and `play_fmt.h`, included by `play.h`, which defines the data format type (see [Data Formats](#data-formats)).
 - `source/` — Contains the implementation of the linear algebra kernels. Each subdirectory corresponds to a specific kernel implementation and each kernel subdirectory has a top-level `<kernel>.c` and one folder per architecture (`pulp_open/`, `spatz/`, `magia/`) with its sources.
 - `test/` — Contains test cases for each kernel for each supported architecture. Each kernel under `test/<kernel>/` includes test code, per-target wrappers, test data and test data generation scripts.
 
@@ -41,7 +42,7 @@ A collection of linear algebra kernels optimized for PULP-based architectures. T
 This project uses a consistent pattern to support multiple architectures hiding specific implementation details to the user.
 
 For each kernel:
-- There is a _public dispatcher_, placed in `source/<kernel>/<kernel.c>`, and forwards to a _single unified symble_ named `<kernel>_impl()` (for example `matrix_mul_impl()`).
+- There is a _public dispatcher_, placed in `source/<kernel>/<kernel.c>`, and forwards to a _single unified symbol_ named `<kernel>_impl()` (for example `matrix_mul_impl()`).
 - Each architecture implements its own version of the kernel in `source/<kernel>/<arch>/<kernel>_<arch>.c` (for example `pulp_open/matrix_mul_pulp_open.c`, `spatz/matrix_mul_spatz.c`). On MAGIA the kernel runs on the compute unit of the tile as an SDK task: `source/<kernel>/magia/<kernel>_magia.c` runs on the control core and offloads the task, found in `source/<kernel>/magia/task/<kernel>_magia_cluster_task.c` and `source/<kernel>/magia/task/<kernel>_magia_spatz_task.c`, whose parameters are declared in `source/<kernel>/magia/include/<kernel>_params.h`.
 - To avoid duplicating small per-kernel header files, this repository uses a centralized internal header `include/internal/arch_interface.h`, which collects the prototypes for all unified per-kernel implementation symbols (for example `vector_mul_impl`, `vector_sub_impl`, ...).
     -  Dispatcher files (`source/<kernel>/<kernel>.c`) and arch implementations (`source/<kernel>/<arch>/<kernel>_<arch>.c`) include this centralized header.
@@ -49,17 +50,17 @@ For each kernel:
 This means the public API and the test-level code do not need to know architecture internals; the build picks the correct arch implementation which provides the unified symbol. The user just call the API he is interested in, exposed and documented in the single header file  `play.h`.
 
 ### Data Formats
-The kernels are written once on the `play_fmt_t` type, which `play.h` defines according to the `PLAY_FORMAT` macro selected at build time (`-DPLAY_FORMAT=<value>`):
+The kernels are written once on the `play_fmt_t` type, which `play_fmt.h` (included by `play.h`) defines according to the `PLAY_FORMAT` macro selected at build time (`-DPLAY_FORMAT=<value>`):
 
 | `PLAY_FORMAT` | `play_fmt_t` | Requirements |
 |---|---|---|
 | `PLAY_FMT_FP32` (default) | `float` | none |
-| `PLAY_FMT_FP16` | `_Float16` | clang; `Zhinx` for the scalar operations, `Xcvhv` for the packed-SIMD ones |
-| `PLAY_FMT_BF16` | `__bf16` | clang; `Xcvbf` for the scalar operations, `Xcvbfv` for the packed-SIMD ones |
+| `PLAY_FMT_FP16` | `_Float16` (`float16` with pulp-gcc) | clang: `Zhinx` for the scalar operations, `Xcvhv` for the packed-SIMD ones; pulp-gcc: the SmallFloat extensions (`Xf16`) |
+| `PLAY_FMT_BF16` | `__bf16` (`float16alt` with pulp-gcc) | clang: `Xcvbf` for the scalar operations, `Xcvbfv` for the packed-SIMD ones; pulp-gcc: the SmallFloat extensions (`Xf16alt`) |
 
-With the default format the library is the plain `float` library it has always been. The narrow formats are supported on Pulp Open only: the Spatz kernels are written in assembly on 32-bit lanes and a format change would be a rewrite, not a retype. The `-march` carrying the required extensions is part of the toolchain environment, not of PLAY. The few math functions used by the kernels (`fabs`, `sqrt`) follow the format through `include/internal/fmt_math.h`, and the tests check the results against a tolerance made of an absolute and a relative term chosen per format (`TOLL_ABS` and `TOLL_REL` in `test/common/utils.h`, both overridable with `-D`).
+With the default format the library is the plain `float` library it has always been. The narrow formats are supported on Pulp Open and on the MAGIA cluster; the Spatz kernels are written in assembly on 32-bit lanes and a format change would be a rewrite, not a retype. The `-march` carrying the required extensions is part of the toolchain environment (the pulp-sdk configuration, the magia-sdk build), not of PLAY. The reductions accumulate in `float`, the few math functions used by the kernels (`fabsf`, `sqrtf`) are called on the operands promoted to `float`, and the tests check the results against a tolerance made of an absolute and a relative term chosen per format (`TOLL_ABS` and `TOLL_REL` in `test/common/utils.h`, both overridable with `-D`).
 
-The narrow formats can use the packed-SIMD instructions (two elements in one 32-bit register) in two ways. The compiler's autovectorizer works on the scalar kernels as they are (`VECTORIZE=1`, clang only). Some kernels also have an explicit packed version of their cluster implementation, written on the `play_fmt_packed_t` pair type and kept in the same source file under `#ifdef PLAY_PACKED`; it is built with `PACKED=1` (`-DPLAY_PACKED`, narrow formats only) and the fabric-controller implementation stays scalar. The packed kernels require the data buffers to be 4-byte aligned; the test mains declare them with `__attribute__((aligned(4)))`.
+The narrow formats can use the packed-SIMD instructions (two elements in one 32-bit register) in two ways. The compiler's autovectorizer works on the scalar kernels as they are (`VECTORIZE=1`, clang only). Some kernels also have an explicit packed version of their Pulp Open cluster implementation (the MAGIA tasks are scalar), written on the `play_fmt_packed_t` pair type and kept in the same source file under `#ifdef PLAY_PACKED`; it is built with `PACKED=1` (`-DPLAY_PACKED`, narrow formats on `TARGET=PULP_OPEN` only) and the fabric-controller implementation stays scalar. The packed kernels require the data buffers to be 4-byte aligned; the test mains declare them with `__attribute__((aligned(4)))`.
 
 ## Test
 Each kernel has an associated test case in the test directory. Each test subfolder contains a dedicated folder for the source code and compilation files for each supported architecture, along with a shared folder containing the test input data and a Python script for generating them. Each architecture implements its own  `main.c`, which loads the source data, calls the kernel under test with this data, and compares the calculated result with the expected one.
@@ -155,13 +156,13 @@ For testing, several make flags are available:
     - `STATS=1` — Collect and print performance counters
     - `ENABLE_LOGGING=1` — Enable logging
     - `PRINT_DATA=1` — Print inputs, computed and reference values
+    - `FORMAT=<format>` — Data format of the kernels and of the test data: `FP32` (default), `FP16` or `BF16`, the latter two only with `TARGET=PULP_OPEN` or `TARGET=MAGIA USE_CLUSTER=1` and a toolchain whose `-march` carries the matching extensions (see [Data Formats](#data-formats))
 
 - Flags for `PULP_OPEN`
     - `USE_CLUSTER=1` — Run on the cluster (multi-core) instead of the fabric controller (default)
     - `NUM_CORES=<n>` — Number of cluster cores when `USE_CLUSTER=1` (default `NUM_CORES=1`, max value `NUM_CORES=8`)
-    - `FORMAT=<format>` — Data format of the kernels and of the test data: `FP32` (default), `FP16` or `BF16` (see [Data Formats](#data-formats); the narrow formats need a clang toolchain whose `-march` carries the matching extensions)
     - `VECTORIZE=1` — Enable the packed-SIMD autovectorizer of the narrow formats (`-mno-strict-align -mllvm -riscv-xcv-packed-fp-vectorize`, clang only)
-    - `PACKED=1` — Build the explicit packed-SIMD kernels where they exist (`-DPLAY_PACKED`, narrow formats only; see [Data Formats](#data-formats))
+    - `PACKED=1` — Build the explicit packed-SIMD kernels where they exist (`-DPLAY_PACKED`, narrow formats only, rejected with the other targets; see [Data Formats](#data-formats))
 
 - Flags for `SPATZ`
     - `NUM_CC=<n>` - Number of Core-Complexes in Cluster (default `NUM_CC=1`, max value `NUM_CC=2`)
@@ -191,7 +192,7 @@ make -C test/vector_add clean all run TARGET=MAGIA USE_SPATZ=1 TILES=2 COMPILER=
 **Note:** on MAGIA the test data are sharded across the tiles: the test `main.c`, running on the control core of every tile, allocates the shard of the tile in its L1, copies it in from L2 with the iDMA, calls the kernel, copies the result back to L2 and synchronizes with the other tiles, then tile 0 checks the result. The MAGIA implementation of the kernel (`source/<kernel>/magia/<kernel>_magia.c`) only offloads it to the compute unit of the tile as an SDK task, so that the measured cycles are those of the task on the shard. The tasks of the kernels used by a test are linked in one task binary, `magia_task`, whose generated header `magia_task_bin.h` provides their entry points: the test `main.c` includes it once, defining the binary, and the kernel implementations include it with `SPATZ_BINARY_NO_DEFINE`. The control core binary is shared by all the tiles, so the test variables holding tile-specific values are declared with `TILE_BSS` (`test/common/utils.h`).
 
 ### Generating Test Data
-Each test case includes a Python script (`generator.py`) to generate input data and expected results. The script typically takes parameters such as vector or matrix dimensions. Data is saved to `test/<kernel/test_data/data.h`.
+Each test case includes a Python script (`generator.py`) to generate input data and expected results. The script typically takes parameters such as vector or matrix dimensions. Data is saved to `test/<kernel>/test_data/data.h`.
 
 To regenerate data:
 ```bash
@@ -216,7 +217,7 @@ To use **PLAY**  as a library in your project, follow these steps:
 3.  **Compilation & Linking**: Compile and link the library by adding:
     * The top-level implementation files: `source/*/*.c`
     * The architecture-specific implementation file(s) for your target: `source/<kernel>/$(ARCH_SUFFIX)/<kernel>_$(ARCH_SUFFIX).c` (e.g., `source/<kernel>/pulp_open/<kernel>_pulp_open.c`).
-4.  **Data Format** (optional): add `-DPLAY_FORMAT=PLAY_FMT_FP16` or `-DPLAY_FORMAT=PLAY_FMT_BF16` to the compile flags of both the library and your code to work on half-precision data (see [Data Formats](#data-formats)). Without it the library works on `float`.
+4.  **Data Format** (optional): add `-DPLAY_FORMAT=PLAY_FMT_FP16` or `-DPLAY_FORMAT=PLAY_FMT_BF16` to the compile flags of both the library and your code to work on half-precision data, and `-DPLAY_PACKED` to select the explicit packed-SIMD kernels of the Pulp Open cluster (see [Data Formats](#data-formats)). Without them the library works on `float`.
 
 The single `play.h` header simplifies adoption: it exposes the public API while the build system selects and compiles the correct backend implementation for the chosen architecture.
 

@@ -21,13 +21,13 @@ static const char compute_unit[] = "Spatz";
 #endif  /* CLUSTER */
 #endif  /* ENABLE_LOGGING */
 
-float result[DIM_M] __attribute__((aligned(4)));
-TILE_BSS float beta;
-TILE_BSS float alpha;
-TILE_BSS float *shard_mat;
-TILE_BSS float *vec_x;
-TILE_BSS float *shard_vec_y;
-TILE_BSS float *shard_result;
+play_fmt_t result[DIM_M] __attribute__((aligned(4)));
+TILE_BSS play_fmt_t beta;
+TILE_BSS play_fmt_t alpha;
+TILE_BSS play_fmt_t *shard_mat;
+TILE_BSS play_fmt_t *vec_x;
+TILE_BSS play_fmt_t *shard_vec_y;
+TILE_BSS play_fmt_t *shard_result;
 TILE_BSS int shard_row_start;
 TILE_BSS int shard_rows;
 
@@ -43,16 +43,16 @@ static void initialize_matrices()
     shard_row_start = id * rows + (id < left ? id : left);
     shard_rows = rows + (id < left ? 1 : 0);
 
-    shard_mat = my_alloc(shard_rows * DIM_N * sizeof(float));
-    vec_x = my_alloc(DIM_N * sizeof(float));
-    shard_vec_y = my_alloc(shard_rows * sizeof(float));
-    shard_result = my_alloc(shard_rows * sizeof(float));
+    shard_mat = my_alloc(shard_rows * DIM_N * sizeof(play_fmt_t));
+    vec_x = my_alloc(DIM_N * sizeof(play_fmt_t));
+    shard_vec_y = my_alloc(shard_rows * sizeof(play_fmt_t));
+    shard_result = my_alloc(shard_rows * sizeof(play_fmt_t));
 
-    idma_memcpy_1d(0, (uint32_t) (matA + shard_row_start * DIM_N), (uint32_t) shard_mat, shard_rows * DIM_N * sizeof(float));
+    idma_memcpy_1d(0, (uint32_t) (matA + shard_row_start * DIM_N), (uint32_t) shard_mat, shard_rows * DIM_N * sizeof(play_fmt_t));
     eu_idma_wait_a2o(WFE);
-    idma_memcpy_1d(0, (uint32_t) vecX, (uint32_t) vec_x, DIM_N * sizeof(float));
+    idma_memcpy_1d(0, (uint32_t) vecX, (uint32_t) vec_x, DIM_N * sizeof(play_fmt_t));
     eu_idma_wait_a2o(WFE);
-    idma_memcpy_1d(0, (uint32_t) (vecY + shard_row_start), (uint32_t) shard_vec_y, shard_rows * sizeof(float));
+    idma_memcpy_1d(0, (uint32_t) (vecY + shard_row_start), (uint32_t) shard_vec_y, shard_rows * sizeof(play_fmt_t));
     eu_idma_wait_a2o(WFE);
 
     for (int m = 0; m < shard_rows; m++)
@@ -64,7 +64,7 @@ static void initialize_matrices()
 
 static void store_result()
 {
-    idma_memcpy_1d(1, (uint32_t) (result + shard_row_start), (uint32_t) shard_result, shard_rows * sizeof(float));
+    idma_memcpy_1d(1, (uint32_t) (result + shard_row_start), (uint32_t) shard_result, shard_rows * sizeof(play_fmt_t));
     eu_idma_wait_o2a(WFE);
 }
 

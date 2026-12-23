@@ -23,15 +23,26 @@ endif
 add_arch_impl = $(eval APP_SRCS += $(abspath $(CURRENT_DIR)/../../source/$(1)/$(ARCH_SUFFIX)/$(1)_$(ARCH_SUFFIX).c)) \
                 $(eval ARCH_KERNELS += $(1))
 
-# Data format: FP32 (default), FP16, BF16. The narrow formats are  pulp_open only and need a clang toolchain whose
-# -march (from PULP_ARCH_CFLAGS) carries  Zhinx / Xcvhv (FP16) or Xcvbf / Xcvbfv (BF16).
+# Data format: FP32 (default), FP16, BF16. The narrow formats need a toolchain whose -march carries the 16-bit
+# float extensions (clang: Zhinx / Xcvhv for FP16, Xcvbf / Xcvbfv for BF16; pulp-gcc: Xf16 / Xf16alt): the
+# pulp_open build (PULP_ARCH_CFLAGS) and the MAGIA cluster build (magia-sdk). The Spatz kernels are FP32 only.
 FORMAT ?= FP32
 ifeq ($(filter $(FORMAT),FP32 FP16 BF16),)
 $(error Invalid FORMAT: $(FORMAT) (use FP32, FP16 or BF16))
 endif
 ifneq ($(FORMAT),FP32)
+ifeq ($(filter $(TARGET),PULP_OPEN MAGIA),)
+$(error FORMAT=$(FORMAT) is supported only with TARGET=PULP_OPEN or TARGET=MAGIA)
+endif
+ifdef USE_SPATZ
+$(error FORMAT=$(FORMAT) is not supported on Spatz (use USE_CLUSTER=1))
+endif
+endif
+
+# The explicit packed-SIMD kernels exist in the pulp_open implementations only
+ifdef PACKED
 ifneq ($(TARGET),PULP_OPEN)
-$(error FORMAT=$(FORMAT) is supported only with TARGET=PULP_OPEN)
+$(error PACKED=1 is supported only with TARGET=PULP_OPEN)
 endif
 endif
 APP_CFLAGS += -DPLAY_FORMAT=PLAY_FMT_$(FORMAT)

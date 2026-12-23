@@ -21,12 +21,12 @@ static const char compute_unit[] = "Spatz";
 #endif  /* CLUSTER */
 #endif  /* ENABLE_LOGGING */
 
-float result[LEN] __attribute__((aligned(4)));
-TILE_BSS float *shard_src;
-TILE_BSS float *shard_result;
+play_fmt_t result[LEN] __attribute__((aligned(4)));
+TILE_BSS play_fmt_t *shard_src;
+TILE_BSS play_fmt_t *shard_result;
 TILE_BSS int shard_start;
 TILE_BSS int shard_len;
-TILE_BSS float scale_val;
+TILE_BSS play_fmt_t scale_val;
 
 static void initialize_vectors()
 {
@@ -40,18 +40,18 @@ static void initialize_vectors()
     shard_start = id * elems + (id < left ? id : left);
     shard_len = elems + (id < left ? 1 : 0);
 
-    shard_src = my_alloc(shard_len * sizeof(float));
-    shard_result = my_alloc(shard_len * sizeof(float));
+    shard_src = my_alloc(shard_len * sizeof(play_fmt_t));
+    shard_result = my_alloc(shard_len * sizeof(play_fmt_t));
 
     scale_val = value;
 
-    idma_memcpy_1d(0, (uint32_t) (vec + shard_start), (uint32_t) shard_src, shard_len * sizeof(float));
+    idma_memcpy_1d(0, (uint32_t) (vec + shard_start), (uint32_t) shard_src, shard_len * sizeof(play_fmt_t));
     eu_idma_wait_a2o(WFE);
 }
 
 static void store_result()
 {
-    idma_memcpy_1d(1, (uint32_t) (result + shard_start), (uint32_t) shard_result, shard_len * sizeof(float));
+    idma_memcpy_1d(1, (uint32_t) (result + shard_start), (uint32_t) shard_result, shard_len * sizeof(play_fmt_t));
     eu_idma_wait_o2a(WFE);
 }
 

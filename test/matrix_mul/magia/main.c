@@ -21,10 +21,10 @@ static const char compute_unit[] = "Spatz";
 #endif  /* CLUSTER */
 #endif  /* ENABLE_LOGGING */
 
-float result[DIM_M * DIM_P] __attribute__((aligned(4)));
-TILE_BSS float *shard_src_a;
-TILE_BSS float *shard_src_b;
-TILE_BSS float *shard_result;
+play_fmt_t result[DIM_M * DIM_P] __attribute__((aligned(4)));
+TILE_BSS play_fmt_t *shard_src_a;
+TILE_BSS play_fmt_t *shard_src_b;
+TILE_BSS play_fmt_t *shard_result;
 TILE_BSS int shard_row_start;
 TILE_BSS int shard_rows;
 
@@ -40,13 +40,13 @@ static void initialize_matrices()
     shard_row_start = id * rows + (id < left ? id : left);
     shard_rows = rows + (id < left ? 1 : 0);
 
-    shard_src_a = my_alloc(shard_rows * DIM_N * sizeof(float));
-    shard_src_b = my_alloc(DIM_N * DIM_P * sizeof(float));
-    shard_result = my_alloc(shard_rows * DIM_P * sizeof(float));
+    shard_src_a = my_alloc(shard_rows * DIM_N * sizeof(play_fmt_t));
+    shard_src_b = my_alloc(DIM_N * DIM_P * sizeof(play_fmt_t));
+    shard_result = my_alloc(shard_rows * DIM_P * sizeof(play_fmt_t));
 
-    idma_memcpy_1d(0, (uint32_t) (mat_a + shard_row_start * DIM_N), (uint32_t) shard_src_a, shard_rows * DIM_N * sizeof(float));
+    idma_memcpy_1d(0, (uint32_t) (mat_a + shard_row_start * DIM_N), (uint32_t) shard_src_a, shard_rows * DIM_N * sizeof(play_fmt_t));
     eu_idma_wait_a2o(WFE);
-    idma_memcpy_1d(0, (uint32_t) mat_b, (uint32_t) shard_src_b, DIM_N * DIM_P * sizeof(float));
+    idma_memcpy_1d(0, (uint32_t) mat_b, (uint32_t) shard_src_b, DIM_N * DIM_P * sizeof(play_fmt_t));
     eu_idma_wait_a2o(WFE);
 
     for (int m = 0; m < shard_rows; m++) {
@@ -58,7 +58,7 @@ static void initialize_matrices()
 
 static void store_result()
 {
-    idma_memcpy_1d(1, (uint32_t) (result + shard_row_start * DIM_P), (uint32_t) shard_result, shard_rows * DIM_P * sizeof(float));
+    idma_memcpy_1d(1, (uint32_t) (result + shard_row_start * DIM_P), (uint32_t) shard_result, shard_rows * DIM_P * sizeof(play_fmt_t));
     eu_idma_wait_o2a(WFE);
 }
 

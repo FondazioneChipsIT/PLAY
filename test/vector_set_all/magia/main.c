@@ -21,11 +21,11 @@ static const char compute_unit[] = "Spatz";
 #endif  /* CLUSTER */
 #endif  /* ENABLE_LOGGING */
 
-float result[LEN] __attribute__((aligned(4)));
-TILE_BSS float *shard_result;
+play_fmt_t result[LEN] __attribute__((aligned(4)));
+TILE_BSS play_fmt_t *shard_result;
 TILE_BSS int shard_start;
 TILE_BSS int shard_len;
-TILE_BSS float set_val;
+TILE_BSS play_fmt_t set_val;
 
 static void initialize_vectors()
 {
@@ -39,7 +39,7 @@ static void initialize_vectors()
     shard_start = id * elems + (id < left ? id : left);
     shard_len = elems + (id < left ? 1 : 0);
 
-    shard_result = my_alloc(shard_len * sizeof(float));
+    shard_result = my_alloc(shard_len * sizeof(play_fmt_t));
 
     for (int i = 0; i < shard_len; i++)
         shard_result[i] = 0;
@@ -49,7 +49,7 @@ static void initialize_vectors()
 
 static void store_result()
 {
-    idma_memcpy_1d(1, (uint32_t) (result + shard_start), (uint32_t) shard_result, shard_len * sizeof(float));
+    idma_memcpy_1d(1, (uint32_t) (result + shard_start), (uint32_t) shard_result, shard_len * sizeof(play_fmt_t));
     eu_idma_wait_o2a(WFE);
 }
 

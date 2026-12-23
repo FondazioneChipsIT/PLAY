@@ -21,11 +21,11 @@ static const char compute_unit[] = "Spatz";
 #endif  /* CLUSTER */
 #endif  /* ENABLE_LOGGING */
 
-float partial_dot[NUM_HARTS] __attribute__((aligned(4)));
-float result;
-TILE_BSS float *shard_a;
-TILE_BSS float *shard_b;
-TILE_BSS float *shard_result;
+play_fmt_t partial_dot[NUM_HARTS] __attribute__((aligned(4)));
+play_fmt_t result;
+TILE_BSS play_fmt_t *shard_a;
+TILE_BSS play_fmt_t *shard_b;
+TILE_BSS play_fmt_t *shard_result;
 TILE_BSS int shard_start;
 TILE_BSS int shard_len;
 
@@ -41,20 +41,20 @@ static void initialize_vectors()
     shard_start = id * elems + (id < left ? id : left);
     shard_len = elems + (id < left ? 1 : 0);
 
-    shard_a = my_alloc(shard_len * sizeof(float));
-    shard_b = my_alloc(shard_len * sizeof(float));
-    shard_result = my_alloc(sizeof(float));
+    shard_a = my_alloc(shard_len * sizeof(play_fmt_t));
+    shard_b = my_alloc(shard_len * sizeof(play_fmt_t));
+    shard_result = my_alloc(sizeof(play_fmt_t));
 
     *shard_result = 0;
-    idma_memcpy_1d(0, (uint32_t) (vec_a + shard_start), (uint32_t) shard_a, shard_len * sizeof(float));
+    idma_memcpy_1d(0, (uint32_t) (vec_a + shard_start), (uint32_t) shard_a, shard_len * sizeof(play_fmt_t));
     eu_idma_wait_a2o(WFE);
-    idma_memcpy_1d(0, (uint32_t) (vec_b + shard_start), (uint32_t) shard_b, shard_len * sizeof(float));
+    idma_memcpy_1d(0, (uint32_t) (vec_b + shard_start), (uint32_t) shard_b, shard_len * sizeof(play_fmt_t));
     eu_idma_wait_a2o(WFE);
 }
 
 static void store_result()
 {
-    idma_memcpy_1d(1, (uint32_t) (partial_dot + get_hartid()), (uint32_t) shard_result, sizeof(float));
+    idma_memcpy_1d(1, (uint32_t) (partial_dot + get_hartid()), (uint32_t) shard_result, sizeof(play_fmt_t));
     eu_idma_wait_o2a(WFE);
 }
 
